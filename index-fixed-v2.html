@@ -1,0 +1,2501 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ОРГ: Путь Хранителя v6.4 — Персонажи и меню</title>
+  <style>
+    :root {
+      --bg-dark: #070b14;
+      --accent: #e0b84b;
+      --panel: rgba(12, 18, 34, 0.9);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f5f7fc;
+      --muted: #b0bdd8;
+      --ok: #2ecc71;
+      --err: #ff4d6d;
+      --blue: #38bdf8;
+      --orange: #fb923c;
+      --cyan: #22d3ee;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg-dark); color: var(--text); font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+
+    #gameCanvas { display: block; width: 100vw; height: 100vh; }
+
+    /* HUD */
+    .hud {
+      position: fixed; top: 14px; left: 16px; right: 16px; z-index: 10;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      pointer-events: none;
+    }
+    .hud-group {
+      display: flex; align-items: center; gap: 10px; pointer-events: auto;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 8px 14px; backdrop-filter: blur(10px);
+    }
+    .scrolls { display: flex; gap: 4px; font-size: 17px; }
+    .scroll { transition: opacity 0.3s, transform 0.3s; }
+    .scroll.lost { opacity: 0.2; transform: scale(0.8); filter: grayscale(1); }
+    .stat { font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+    .stat span { color: var(--accent); font-size: 15px; }
+
+    button, select {
+      cursor: pointer; border: 1px solid var(--border); border-radius: 10px;
+      background: rgba(255,255,255,0.08); color: var(--text); padding: 7px 12px;
+      font-weight: 700; font-size: 13px; transition: 0.15s;
+    }
+    select { background: #101933; }
+    button:hover:not(:disabled) { background: rgba(255,255,255,0.18); border-color: var(--accent); transform: translateY(-1px); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.primary { background: linear-gradient(135deg, #f0cc62, #c99924); color: #111520; border: none; }
+
+    /* Overlay Screens */
+    .overlay {
+      position: fixed; inset: 0; z-index: 30;
+      display: none; align-items: center; justify-content: center;
+      background: rgba(5, 8, 16, 0.78); backdrop-filter: blur(8px);
+      padding: 20px;
+    }
+    .overlay.open { display: flex; animation: fadeIn 0.25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
+
+    .card {
+      width: min(740px, 100%); background: rgba(13, 20, 40, 0.96);
+      border: 1px solid var(--border); border-radius: 22px; padding: 28px 32px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.6); max-height: 92vh; overflow: auto;
+    }
+    .badge {
+      display: inline-block; padding: 5px 12px; border-radius: 999px;
+      background: rgba(224,184,75,0.15); border: 1px solid rgba(224,184,75,0.4);
+      color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase;
+    }
+    h1 { margin: 10px 0 8px; font-size: 34px; line-height: 1.15; }
+    p { color: var(--muted); line-height: 1.6; }
+
+    .setup-row {
+      display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; margin: 14px 0;
+    }
+    .setup-box {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px;
+    }
+    .setup-box label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; font-weight: 700; }
+    .diff-pills { display: flex; gap: 6px; }
+    .diff-pill { flex: 1; text-align: center; padding: 8px 6px; font-size: 12px; }
+    .diff-pill.active { background: var(--accent); color: #111520; border-color: transparent; }
+
+    /* Battle Modal */
+    .battle-box {
+      width: min(780px, 100%); background: #090d18;
+      border: 2px solid var(--accent); border-radius: 18px; padding: 20px 24px;
+      box-shadow: 0 0 50px rgba(224, 184, 75, 0.22);
+    }
+    .enemy-head {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 12px;
+    }
+    .enemy-name { font-size: 18px; font-weight: 800; color: var(--accent); }
+    .hp-bar { width: 140px; height: 10px; background: #222; border-radius: 99px; overflow: hidden; }
+    .hp-fill { height: 100%; background: var(--ok); transition: width 0.3s; }
+
+    .battle-q { font-size: 18px; font-weight: 700; margin: 10px 0 12px; line-height: 1.4; }
+    .battle-opts { display: grid; gap: 8px; margin-bottom: 12px; }
+    .opt-btn { text-align: left; padding: 12px 14px; font-size: 14px; line-height: 1.35; }
+    .opt-btn.correct { background: rgba(46,204,113,0.25); border-color: var(--ok); }
+    .opt-btn.wrong { background: rgba(255,77,109,0.25); border-color: var(--err); }
+
+    .dodge-wrap { display: none; text-align: center; }
+    .dodge-wrap.active { display: block; }
+    #battleCanvas {
+      background: #04070e; border: 2px solid #fff; border-radius: 10px;
+      margin: 10px auto; display: block;
+    }
+    .legend { font-size: 12px; color: var(--muted); display: flex; justify-content: center; gap: 16px; }
+    .dot-b { color: var(--blue); font-weight: 700; }
+    .dot-o { color: var(--orange); font-weight: 700; }
+
+    .battle-actions {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px;
+    }
+    .act-btn { padding: 10px 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .act-fight { border-color: #f87171; color: #fca5a5; }
+    .act-act { border-color: #38bdf8; color: #7dd3fc; }
+    .act-item { border-color: #4ade80; color: #86efac; }
+    .act-mercy { border-color: #facc15; color: #fde047; }
+
+    /* Bottom Hint & Toast */
+    .bottom-hint {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 10;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 999px;
+      padding: 6px 16px; font-size: 12px; color: var(--muted); pointer-events: none; white-space: nowrap;
+    }
+    .toast {
+      position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 25;
+      background: rgba(16, 26, 52, 0.95); border: 1px solid var(--accent); color: var(--accent);
+      padding: 8px 18px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: opacity 0.25s;
+    }
+    .toast.show { opacity: 1; }
+    kbd {
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.22);
+      border-radius: 5px; padding: 1px 6px; color: #fff; font-size: 11px;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+    th { color: var(--accent); font-size: 12px; text-transform: uppercase; }
+  
+    /* Prologue & Archive (v4) */
+    .prologue-overlay {
+      position: fixed; inset: 0; z-index: 40;
+      display: none; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 25%, rgba(28, 68, 128, 0.45), rgba(5, 10, 22, 0.96) 72%);
+      backdrop-filter: blur(8px); padding: 22px;
+      opacity: 0; transition: opacity 0.55s ease;
+    }
+    .prologue-overlay.open { display: flex; opacity: 1; }
+    .prologue-overlay.fading { opacity: 0; }
+
+    .prologue-frame {
+      width: min(820px, 100%);
+      background: linear-gradient(180deg, rgba(10, 20, 44, 0.96), rgba(6, 13, 28, 0.98));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 0 45px rgba(56, 189, 248, 0.16), inset 0 0 28px rgba(224, 184, 75, 0.06);
+      border-radius: 20px; padding: 26px 30px; position: relative; overflow: hidden;
+      max-height: 92vh; overflow-y: auto;
+    }
+    .prologue-frame::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(0deg, rgba(56,189,248,0.03) 0px, rgba(56,189,248,0.03) 1px, transparent 1px, transparent 4px);
+    }
+    .prologue-top {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.22); padding-bottom: 12px; margin-bottom: 16px;
+    }
+    .guide-chip {
+      display: flex; align-items: center; gap: 10px;
+    }
+    .guide-avatar {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: rgba(56, 189, 248, 0.14); border: 1px solid var(--blue);
+      display: flex; align-items: center; justify-content: center; font-size: 18px;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+    }
+    .prologue-dots { display: flex; gap: 6px; }
+    .prologue-dot {
+      width: 18px; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.16);
+      transition: background 0.25s, box-shadow 0.25s;
+    }
+    .prologue-dot.active { background: var(--accent); box-shadow: 0 0 10px rgba(224,184,75,0.7); }
+    .prologue-dot.done { background: var(--blue); }
+
+    .prologue-scene-title {
+      font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--blue); font-weight: 800;
+    }
+    .prologue-text {
+      min-height: 165px; font-size: 17px; line-height: 1.72; color: var(--text);
+      white-space: pre-line; margin: 12px 0 16px; text-shadow: 0 0 12px rgba(56,189,248,0.12);
+    }
+    .type-cursor {
+      display: inline-block; width: 9px; height: 18px; background: var(--accent);
+      vertical-align: -3px; margin-left: 3px; animation: blinkCur 0.8s steps(1) infinite;
+    }
+    @keyframes blinkCur { 50% { opacity: 0; } }
+
+    .prologue-choices { display: grid; gap: 8px; margin-bottom: 16px; }
+    .choice-btn {
+      text-align: left; padding: 11px 15px; border-radius: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.32); background: rgba(56, 189, 248, 0.07);
+      font-size: 14px; line-height: 1.4;
+    }
+    .choice-btn.picked { border-color: var(--accent); background: rgba(224, 184, 75, 0.16); color: #fff; }
+
+    .prologue-reply {
+      font-size: 13.5px; color: var(--accent); background: rgba(224, 184, 75, 0.08);
+      border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: 0 10px 10px 0;
+      margin-bottom: 16px; display: none;
+    }
+    .prologue-reply.show { display: block; }
+
+    .prologue-actions {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .archive-grid { display: grid; gap: 10px; margin: 12px 0 16px; }
+    .archive-item {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px 14px;
+    }
+    .archive-item.locked { opacity: 0.55; border-style: dashed; }
+    .archive-item h4 { margin: 0 0 4px; font-size: 14px; color: var(--accent); }
+    .archive-item p { margin: 0; font-size: 13px; }
+
+    /* v5: 2.5D HUD, animated title, interactive map, post-level cutscenes & achievements */
+    .anim-title {
+      background: linear-gradient(90deg, #7dd3fc, #f0cc62, #c084fc, #7dd3fc);
+      background-size: 260% 100%;
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      animation: titleFlow 5.5s ease-in-out infinite;
+      text-shadow: 0 0 28px rgba(56, 189, 248, 0.22);
+    }
+    @keyframes titleFlow { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+
+    .hud-group, .card, .battle-box, .prologue-frame {
+      box-shadow: 0 12px 36px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.12);
+    }
+    .map-track {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0 18px;
+    }
+    .map-node {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: 16px; padding: 14px 12px; text-align: left; position: relative;
+      transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s;
+    }
+    .map-node:hover { transform: translateY(-3px); border-color: var(--blue); box-shadow: 0 0 22px rgba(56,189,248,0.22); }
+    .map-node.done { border-color: var(--ok); background: rgba(46,204,113,0.08); }
+    .map-node .n-tag { font-size: 11px; color: var(--accent); font-weight: 800; text-transform: uppercase; }
+    .map-node .n-title { font-size: 14px; font-weight: 800; color: #fff; margin: 4px 0; }
+    .map-node .n-sub { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+
+    .progress-bar { width: 100%; height: 8px; background: rgba(255,255,255,0.09); border-radius: 99px; overflow: hidden; margin: 8px 0 14px; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--blue), var(--accent)); transition: width 0.35s ease; }
+
+    .cutscene-overlay {
+      position: fixed; inset: 0; z-index: 42;
+      display: none; align-items: center; justify-content: center;
+      background: rgba(4, 8, 18, 0.88); backdrop-filter: blur(10px); padding: 22px;
+    }
+    .cutscene-overlay.open { display: flex; animation: fadeIn 0.35s ease; }
+    .cutscene-card {
+      width: min(860px, 100%);
+      background: linear-gradient(160deg, rgba(13, 24, 52, 0.96), rgba(8, 14, 30, 0.98));
+      border: 1px solid rgba(224, 184, 75, 0.45);
+      border-radius: 22px; padding: 24px 28px; max-height: 92vh; overflow-y: auto;
+    }
+    .cutscene-banner {
+      height: 122px; border-radius: 16px; position: relative; overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.14); margin-bottom: 16px;
+      display: flex; align-items: flex-end; padding: 14px 18px;
+      background: radial-gradient(circle at 20% 20%, rgba(56,189,248,0.38), rgba(16,24,48,0.95) 70%);
+    }
+    .cutscene-banner .art-orb {
+      position: absolute; right: 26px; top: 14px; width: 78px; height: 78px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.7), rgba(224,184,75,0.35) 55%, transparent 75%);
+      animation: orbPulse 3.2s ease-in-out infinite;
+    }
+    @keyframes orbPulse { 0%,100% { transform: scale(0.95); opacity: 0.75; } 50% { transform: scale(1.08); opacity: 1; } }
+    .dlg-line {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px 16px; margin-bottom: 12px;
+      font-size: 16px; line-height: 1.65; min-height: 82px;
+    }
+    .artifact-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 12px; border-radius: 999px;
+      background: rgba(224,184,75,0.14); border: 1px solid rgba(224,184,75,0.45);
+      color: var(--accent); font-size: 12.5px; font-weight: 800; margin-bottom: 12px;
+    }
+    .ach-toast {
+      position: fixed; right: 18px; bottom: 56px; z-index: 50;
+      background: rgba(12, 20, 42, 0.96); border: 1px solid var(--accent);
+      border-radius: 14px; padding: 10px 16px; color: #fff; font-size: 13px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.5); transform: translateY(20px); opacity: 0;
+      transition: transform 0.3s, opacity 0.3s; pointer-events: none; max-width: 340px;
+    }
+    .ach-toast.show { transform: translateY(0); opacity: 1; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tab-btn.active { background: var(--accent); color: #111520; border-color: transparent; }
+
+    /* v6: Express mode, smart cheat sheet, report export, duet mode, screen shake */
+    @keyframes shakeAnim {
+      0%,100% { transform: translate(0, 0); }
+      20% { transform: translate(-5px, 3px); }
+      40% { transform: translate(5px, -3px); }
+      60% { transform: translate(-4px, -2px); }
+      80% { transform: translate(4px, 2px); }
+    }
+    body.shaking #gameCanvas { animation: shakeAnim 0.28s ease; }
+
+    .cheat-controls { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 14px; }
+    .cheat-controls input {
+      flex: 1; min-width: 180px; padding: 8px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: rgba(255,255,255,0.06); color: #fff; font-size: 13px;
+    }
+    .cheat-card {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: 12px; padding: 11px 14px; margin-bottom: 8px;
+    }
+    .cheat-card.weak { border-color: var(--err); background: rgba(255,77,109,0.08); }
+    .weak-tag { font-size: 11px; color: var(--err); font-weight: 800; float: right; }
+
+    .explain-box {
+      background: rgba(56,189,248,0.1); border-left: 3px solid var(--blue);
+      border-radius: 0 10px 10px 0; padding: 9px 12px; font-size: 13px; color: #dbeafe;
+      margin-top: 8px; display: none;
+    }
+    .explain-box.show { display: block; }
+
+    .duet-pill {
+      display: none; align-items: center; gap: 6px; padding: 4px 10px;
+      border-radius: 999px; background: rgba(192,132,252,0.18); border: 1px solid rgba(192,132,252,0.5);
+      color: #e9d5ff; font-size: 12px; font-weight: 800;
+    }
+    .duet-pill.on { display: inline-flex; }
+
+    /* v6.4: Main menu landing (Prologue, Launch, Characters, Main Info) */
+    .menu-hero-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0;
+    }
+    .menu-tile {
+      background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; text-align: left; cursor: pointer;
+      transition: transform 0.16s, border-color 0.16s, background 0.16s;
+    }
+    .menu-tile:hover { transform: translateY(-2px); border-color: var(--accent); background: rgba(224,184,75,0.09); }
+    .menu-tile.primary-tile { background: linear-gradient(135deg, rgba(240,204,98,0.22), rgba(201,153,36,0.12)); border-color: rgba(224,184,75,0.6); }
+    .menu-tile .mt-ico { font-size: 20px; margin-bottom: 4px; }
+    .menu-tile .mt-title { font-size: 14px; font-weight: 800; color: #fff; }
+    .menu-tile .mt-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+
+    .char-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0; }
+    .char-card {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px; cursor: pointer; text-align: center;
+      transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+    }
+    .char-card:hover { transform: translateY(-2px); border-color: var(--blue); }
+    .char-card.selected { border-color: var(--accent); background: rgba(224,184,75,0.12); box-shadow: 0 0 18px rgba(224,184,75,0.22); }
+    .char-avatar {
+      width: 48px; height: 48px; border-radius: 14px; margin: 0 auto 8px;
+      display: flex; align-items: center; justify-content: center; font-size: 22px;
+      border: 2px solid #fff;
+    }
+    .char-name { font-size: 13.5px; font-weight: 800; color: #fff; }
+    .char-perk { font-size: 11.5px; color: var(--accent); margin-top: 4px; }
+    .char-desc { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.3; }
+
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+    .info-box {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px; font-size: 13px; color: var(--muted); line-height: 1.5;
+    }
+    .info-box b { color: #fff; display: block; margin-bottom: 4px; font-size: 13.5px; }
+  </style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div class="toast" id="toast"></div>
+<div class="ach-toast" id="achToast"></div>
+
+<div class="hud" id="hud" style="display:none">
+  <div class="hud-group">
+    <div class="scrolls" id="scrolls"></div>
+    <div class="stat">Уровень: <span id="hudLevel">1/4</span></div>
+    <div class="stat">Фрагменты: <span id="hudShards">0</span></div>
+    <div class="stat">Тени: <span id="hudEnemies">0/2</span></div>
+    <div class="stat">Очки: <span id="hudScore">0</span></div>
+    <div class="duet-pill" id="duetPill">Ход: <span id="duetTurn">Команда 1</span></div>
+  </div>
+  <div class="hud-group">
+    <button onclick="openArchive()">📚 Архив</button>
+    <button onclick="openLevels()">🗺 Уровни</button>
+    <button onclick="openCheat()">? Шпаргалка</button>
+    <button id="btnMusic" onclick="toggleMusic()">🎵 Музыка</button>
+    <button id="btnSound" onclick="toggleSound()">🔊</button>
+    <button onclick="togglePause()">⏸</button>
+  </div>
+</div>
+
+<div class="bottom-hint" id="bottomHint" style="display:none">
+  <kbd>A/D</kbd> или <kbd>◄/►</kbd> — шаг • <kbd>W/↑/Space</kbd> — прыжок • <kbd>E</kbd> — алтарь • <kbd>Shift</kbd> — рывок
+</div>
+
+<!-- Menu -->
+<div class="overlay open" id="menuOverlay">
+  <div class="card">
+    <span class="badge">ОРГ • РАНХиГС • v3 • Уникальные миры и саундтрек</span>
+    <h1 class="anim-title">ПУТЬ ХРАНИТЕЛЯ:<br>ХРОНИКИ АРЕНЫ</h1>
+    <p>
+      Каждый уровень теперь имеет <b>свой биом и многослойный фон</b> (северный лес с горами, звёздный купол ценностей,
+      неоновый полис власти и закатные шпили будущего), <b>уникальную музыку</b> и собственные механики.
+    </p>
+    <div class="setup-row">
+      <div class="setup-box">
+        <label for="playerName">Имя игрока / команды</label>
+        <input id="playerName" value="Команда РАНХиГС"
+          style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,0.06);color:#fff;font-size:14px" />
+      </div>
+      <div class="setup-box">
+        <label>Сложность</label>
+        <div class="diff-pills">
+          <button class="diff-pill" data-diff="easy" onclick="setDiff('easy')">Лёгкая</button>
+          <button class="diff-pill active" data-diff="normal" onclick="setDiff('normal')">Норм</button>
+          <button class="diff-pill" data-diff="hard" onclick="setDiff('hard')">Хард</button>
+        </div>
+      </div>
+    </div>
+    <div class="menu-hero-grid">
+      <button class="menu-tile" onclick="openPrologue(true)">
+        <div class="mt-ico">✦</div>
+        <div class="mt-title">Пролог</div>
+        <div class="mt-sub">Интерактивное введение и завязка истории</div>
+      </button>
+      <button class="menu-tile primary-tile" onclick="startGame(0)">
+        <div class="mt-ico">▶</div>
+        <div class="mt-title">Запустить игру</div>
+        <div class="mt-sub">Начать кампанию с выбранным персонажем</div>
+      </button>
+      <button class="menu-tile" onclick="openInfoAndChars()">
+        <div class="mt-ico">🛡</div>
+        <div class="mt-title">Персонаж и инфо</div>
+        <div class="mt-sub">Выбор героя, управление и правила</div>
+      </button>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button id="btnContinueSave" style="display:none" onclick="continueSavedGame()">▶ Продолжить</button>
+      <button onclick="openExpress()">⚡ Экспресс-зачёт</button>
+      <button id="btnDuetMenu" onclick="toggleDuetMode()">👥 Дуэт: выкл</button>
+      <button onclick="openArchive()">📚 Архив</button>
+      <button onclick="openLevels()">🗺 Выбор уровня</button>
+      <button onclick="openCheat()">? Шпаргалка ОРГ</button>
+      <button onclick="openScores()">☰ Табель</button>
+      <button onclick="exportReport()">⬇ Скачать отчёт (.md)</button>
+    </div>
+    <div style="margin-top:10px;font-size:12.5px;color:var(--muted)" id="selectedCharBadge">
+      Выбранный персонаж: <b style="color:var(--accent)">Хранитель</b> (+1 свиток при старте)
+    </div>
+  </div>
+</div>
+
+<!-- Character Selection & Main Info Overlay -->
+<div class="overlay" id="charInfoOverlay">
+  <div class="card">
+    <h2 style="margin-top:0">🛡 Персонаж и основная информация</h2>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:6px">Выберите героя перед запуском кампании — у каждого свой визуальный стиль и бонус:</div>
+    <div class="char-grid" id="charGrid"></div>
+
+    <div class="info-grid">
+      <div class="info-box">
+        <b>🎮 Управление</b>
+        <kbd>A/D</kbd> или <kbd>◄/►</kbd> — шаг<br>
+        <kbd>W/↑/Space</kbd> — двойной прыжок<br>
+        <kbd>Shift</kbd> — рывок (даёт неуязвимость)<br>
+        <kbd>E</kbd> — активировать алтарь знаний<br>
+        <kbd>P</kbd> / <kbd>Esc</kbd> — пауза и закрытие окон
+      </div>
+      <div class="info-box">
+        <b>📜 Правила игры</b>
+        • 4 биома с возрастающей сложностью вопросов.<br>
+        • На каждой платформе — максимум один предмет.<br>
+        • Падение в пропасть даёт <b>штрафной вопрос</b>.<br>
+        • Ошибка в ответе запускает фазу уклонения.<br>
+        • Победите всех теней, чтобы открыть портал.
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+      <button class="primary" onclick="closeOverlays();startGame(0)">▶ Запустить игру</button>
+      <button onclick="openPrologue(true)">✦ Пролог</button>
+      <button onclick="backToMenuFromInfo()">Назад в меню</button>
+    </div>
+  </div>
+</div>
+
+<!-- Interactive Story Prologue -->
+<div class="overlay prologue-overlay" id="prologueOverlay">
+  <div class="prologue-frame">
+    <div class="prologue-top">
+      <div class="guide-chip">
+        <div class="guide-avatar">◈</div>
+        <div>
+          <div style="font-size:13px;font-weight:800;color:#fff">ХРОНО-ПРОВОДНИК • УЗЕЛ ОРГ</div>
+          <div class="prologue-scene-title" id="prologueSceneTitle">Сцена 1 / 5</div>
+        </div>
+      </div>
+      <div class="prologue-dots" id="prologueDots"></div>
+    </div>
+
+    <div class="prologue-text" id="prologueText"></div>
+    <div class="prologue-reply" id="prologueReply"></div>
+    <div class="prologue-choices" id="prologueChoices"></div>
+
+    <div class="prologue-actions">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="btnPrologueSkip" onclick="skipPrologue()">Пропустить</button>
+        <button id="btnPrologueArchive" onclick="openArchive()">📚 Архив</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="primary" id="btnPrologueNext" onclick="advancePrologue()">Продолжить »</button>
+        <button class="primary" id="btnPrologueStart" style="display:none" onclick="finishPrologueToGame()">Начать приключение</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Archive of Statehood Memories, Artifacts & Journal -->
+<div class="overlay" id="archiveOverlay">
+  <div class="card">
+    <h2 style="margin-top:0">📚 Архив Хранителя</h2>
+    <div style="font-size:12.5px;color:var(--muted)" id="archiveProgressText">Сюжетный прогресс: 0%</div>
+    <div class="progress-bar"><div class="progress-fill" id="archiveProgressBar"></div></div>
+    <div class="tabs">
+      <button class="tab-btn active" id="tabMem" onclick="switchArchiveTab('mem')">Воспоминания</button>
+      <button class="tab-btn" id="tabArt" onclick="switchArchiveTab('art')">Артефакты</button>
+      <button class="tab-btn" id="tabLog" onclick="switchArchiveTab('log')">Журнал событий</button>
+    </div>
+    <div class="archive-grid" id="archiveList"></div>
+    <button class="primary" onclick="closeOverlays()">Закрыть</button>
+  </div>
+</div>
+
+<!-- Post-Level Cinematic Cutscene -->
+<div class="cutscene-overlay" id="cutsceneOverlay">
+  <div class="cutscene-card">
+    <div class="cutscene-banner" id="cutsceneBanner">
+      <div class="art-orb"></div>
+      <div>
+        <div class="badge" id="cutsceneChapter">ГЛАВА I</div>
+        <div style="font-size:21px;font-weight:800;color:#fff;margin-top:6px" id="cutsceneTitle">Заголовок</div>
+      </div>
+    </div>
+    <div class="artifact-pill" id="cutsceneArtifact">✦ Фрагмент государственности</div>
+    <div class="dlg-line" id="cutsceneDialogue"></div>
+    <div id="cutsceneHintNext" style="font-size:13px;color:var(--blue);margin-bottom:12px"></div>
+    <div class="prologue-choices" id="cutsceneChoices"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+      <button onclick="openArchive()">📚 Архив и журнал</button>
+      <div style="display:flex;gap:8px">
+        <button id="btnCutNext" onclick="advanceCutscene()">Следующий диалог »</button>
+        <button class="primary" id="btnCutContinue" onclick="continueAfterCutscene()">Перейти дальше »</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Interactive World Map Modal -->
+<div class="overlay" id="levelsOverlay">
+  <div class="card">
+    <h2 style="margin-top:0">🗺 Интерактивная карта миров ОРГ</h2>
+    <div style="font-size:13px;color:var(--muted)" id="mapProgressText">Восстановлено миров: 0 / 4</div>
+    <div class="progress-bar"><div class="progress-fill" id="mapProgressBar"></div></div>
+    <div class="map-track" id="levelsList"></div>
+    <button class="primary" onclick="closeOverlays()">Закрыть</button>
+  </div>
+</div>
+
+<!-- Battle Overlay -->
+<div class="overlay" id="battleOverlay">
+  <div class="battle-box">
+    <div class="enemy-head">
+      <div>
+        <div class="enemy-name" id="bEnemyName">Тень</div>
+        <div style="font-size:12px;color:var(--muted)" id="bSection">Раздел</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:4px">ОСТАЛОСЬ СВИТКОВ</div>
+        <div class="hp-bar"><div class="hp-fill" id="bHpFill" style="width:100%"></div></div>
+      </div>
+    </div>
+
+    <div id="quizPhase">
+      <div class="battle-q" id="bQuestion"></div>
+      <div id="bHint" style="font-size:13px;color:var(--blue);margin-bottom:8px"></div>
+      <div class="battle-opts" id="bOptions"></div>
+      <div id="bFeedback" style="font-size:13px;color:var(--accent);min-height:18px"></div>
+      <div class="explain-box" id="bExplain"></div>
+    </div>
+
+    <div class="dodge-wrap" id="dodgePhase">
+      <div style="font-size:14px;font-weight:700;color:var(--err)" id="dodgeTitle">УКЛОНЯЙСЯ! (WASD / стрелки)</div>
+      <canvas id="battleCanvas" width="340" height="185"></canvas>
+      <div class="legend">
+        <span><span class="dot-b">● Голубой</span> — стой на месте</span>
+        <span><span class="dot-o">● Оранжевый</span> — двигайся</span>
+        <span>● Белый — уклоняйся</span>
+      </div>
+    </div>
+
+    <div class="battle-actions">
+      <button class="act-btn act-fight" id="btnFight" onclick="battleFight()">⚔ FIGHT</button>
+      <button class="act-btn act-act" id="btnAct" onclick="battleAct()">🔊 ACT (50/50)</button>
+      <button class="act-btn act-item" id="btnItem" onclick="battleItem()">☕ Чай +1</button>
+      <button class="act-btn act-mercy" onclick="battleMercy()">✕ MERCY</button>
+    </div>
+  </div>
+</div>
+
+<!-- Express Zachet Modal -->
+<div class="overlay" id="expressOverlay">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <h2 style="margin:0">⚡ Экспресс-зачёт по ОРГ</h2>
+      <span class="badge" id="expTimer">60 с</span>
+    </div>
+    <p id="expMeta" style="font-size:13px;margin:6px 0 12px">Быстрый забег по разделам I–V без платформинга.</p>
+    <div id="expBody">
+      <div class="battle-q" id="expQ"></div>
+      <div class="battle-opts" id="expOpts"></div>
+      <div class="explain-box" id="expExplain"></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;flex-wrap:wrap;gap:8px">
+      <button onclick="closeExpress()">Закрыть</button>
+      <button class="primary" id="btnExpNext" style="display:none" onclick="nextExpressQ()">Дальше »</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pause -->
+<div class="overlay" id="pauseOverlay">
+  <div class="card" style="text-align:center;max-width:440px">
+    <h2 style="margin-top:0">⏸ ПАУЗА</h2>
+    <p>Игра приостановлена.</p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <button class="primary" onclick="togglePause()">» Продолжить</button>
+      <button onclick="openLevels()">🗺 Уровни</button>
+      <button onclick="location.reload()">В меню</button>
+    </div>
+  </div>
+</div>
+
+<!-- Smart Cheat Sheet -->
+<div class="overlay" id="cheatOverlay">
+  <div class="card">
+    <h2 style="margin-top:0">? Умная шпаргалка по курсу ОРГ</h2>
+    <div class="cheat-controls">
+      <input id="cheatSearch" placeholder="Поиск по темам, терминам..." oninput="renderCheatSheet()" />
+      <select id="cheatFilter" onchange="renderCheatSheet()">
+        <option value="all">Все разделы</option>
+        <option value="weak">Только слабые места</option>
+        <option value="I">Раздел I</option>
+        <option value="II">Раздел II</option>
+        <option value="III">Раздел III</option>
+        <option value="IV">Раздел IV</option>
+        <option value="V">Раздел V</option>
+      </select>
+    </div>
+    <div id="cheatList"></div>
+    <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+      <button class="primary" onclick="closeOverlays()">Закрыть</button>
+      <button onclick="exportReport()">⬇ Скачать отчёт (.md)</button>
+    </div>
+  </div>
+</div>
+
+<!-- Scores -->
+<div class="overlay" id="scoreOverlay">
+  <div class="card">
+    <h2 style="margin-top:0">☰ ТАБЕЛЬ РЕЗУЛЬТАТОВ</h2>
+    <table>
+      <thead><tr><th>Игрок / Команда</th><th>Сложность</th><th>Уровни</th><th>Очки</th></tr></thead>
+      <tbody id="scoreBody"></tbody>
+    </table>
+    <div style="margin-top:16px;display:flex;gap:10px">
+      <button class="primary" onclick="closeOverlays()">Закрыть</button>
+      <button onclick="localStorage.removeItem('org_v3_scores');openScores()">Очистить</button>
+    </div>
+  </div>
+</div>
+
+<!-- End -->
+<div class="overlay" id="endOverlay">
+  <div class="card" style="text-align:center">
+    <span class="badge" id="endBadge">ИТОГ</span>
+    <h1 id="endTitle">Победа!</h1>
+    <p id="endDesc"></p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px">
+      <button class="primary" onclick="location.reload()">» Новая кампания</button>
+      <button onclick="openScores()">☰ Табель</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// === MULTI-TRACK WEB AUDIO MUSIC & SFX ENGINE ===
+const AudioEngine = (() => {
+  let ctx = null, musicOn = true, sfxOn = true, track = "menu", step = 0, timer = null;
+
+  const TRACKS = {
+    menu: {
+      tempo: 420, wave: "triangle", bassWave: "sine",
+      melody: [261.63, 329.63, 392.00, 523.25, 493.88, 392.00, 329.63, 392.00],
+      bass:   [130.81, 130.81, 196.00, 196.00, 146.83, 146.83, 164.81, 164.81]
+    },
+    lvl0: {
+      tempo: 330, wave: "sine", bassWave: "triangle",
+      melody: [220.00, 261.63, 329.63, 392.00, 329.63, 293.66, 261.63, 329.63],
+      bass:   [110.00, 110.00, 130.81, 130.81, 146.83, 146.83, 164.81, 164.81]
+    },
+    lvl1: {
+      tempo: 280, wave: "triangle", bassWave: "sine",
+      melody: [293.66, 440.00, 554.37, 659.25, 587.33, 440.00, 392.00, 493.88],
+      bass:   [146.83, 146.83, 220.00, 220.00, 196.00, 196.00, 164.81, 164.81]
+    },
+    lvl2: {
+      tempo: 245, wave: "sawtooth", bassWave: "triangle",
+      melody: [246.94, 369.99, 493.88, 440.00, 369.99, 329.63, 369.99, 587.33],
+      bass:   [123.47, 123.47, 185.00, 185.00, 164.81, 164.81, 146.83, 146.83]
+    },
+    lvl3: {
+      tempo: 225, wave: "square", bassWave: "sawtooth",
+      melody: [329.63, 392.00, 493.88, 659.25, 587.33, 523.25, 493.88, 783.99],
+      bass:   [164.81, 164.81, 196.00, 196.00, 130.81, 130.81, 146.83, 146.83]
+    }
+  };
+
+  function ensure() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  }
+  function note(freq, dur, type, vol, delay = 0) {
+    if (!musicOn || !ctx) return;
+    const now = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(vol, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(now); o.stop(now + dur + 0.02);
+  }
+  function loopTick() {
+    const tr = TRACKS[track] || TRACKS.menu;
+    if (musicOn && ctx) {
+      const f = tr.melody[step % tr.melody.length];
+      const b = tr.bass[step % tr.bass.length];
+      const leadVol = tr.wave === "square" ? 0.014 : (tr.wave === "sawtooth" ? 0.018 : 0.032);
+      note(f, tr.tempo / 1000 * 1.15, tr.wave, leadVol);
+      if (step % 2 === 0) note(b, tr.tempo / 1000 * 1.8, tr.bassWave, 0.022);
+      step++;
+    }
+    clearTimeout(timer);
+    timer = setTimeout(loopTick, tr.tempo);
+  }
+  function playTrack(newTrack) {
+    track = newTrack;
+    step = 0;
+    ensure();
+    if (!timer) loopTick();
+  }
+  function sfx(f = 440, d = 0.08, t = "sine", v = 0.05) {
+    if (!sfxOn) return;
+    ensure();
+    const now = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = t; o.frequency.value = f;
+    g.gain.setValueAtTime(v, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + d);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(now); o.stop(now + d + 0.02);
+  }
+  return {
+    playTrack, sfx,
+    toggleMusic() { musicOn = !musicOn; if (musicOn) ensure(); return musicOn; },
+    toggleSfx() { sfxOn = !sfxOn; return sfxOn; }
+  };
+})();
+
+function toggleMusic() {
+  const on = AudioEngine.toggleMusic();
+  document.getElementById("btnMusic").textContent = on ? "🎵 Музыка" : "🔇 Музыка";
+}
+function toggleSound() {
+  const on = AudioEngine.toggleSfx();
+  document.getElementById("btnSound").textContent = on ? "🔊" : "🔇";
+}
+
+// === DIFFICULTY ===
+const DIFFS = {
+  easy:   { label: "Лёгкая", scrolls: 7, bulletSpeed: 0.72, dodgeSec: 4.0, scoreMult: 0.85 },
+  normal: { label: "Норм",   scrolls: 5, bulletSpeed: 1.0,  dodgeSec: 5.0, scoreMult: 1.0 },
+  hard:   { label: "Хард",   scrolls: 4, bulletSpeed: 1.32, dodgeSec: 6.2, scoreMult: 1.35 }
+};
+let currentDiff = "normal";
+function setDiff(d) {
+  currentDiff = d;
+  document.querySelectorAll(".diff-pill").forEach(p => p.classList.toggle("active", p.dataset.diff === d));
+  AudioEngine.sfx(520, 0.06);
+}
+
+// === 4 DISTINCT BIOMES, BACKGROUNDS & MECHANICS ===
+const LEVELS = [
+  {
+    biome: "forest", track: "lvl0",
+    title: "Уровень 1: Северный лес",
+    subtitle: "Разделы I–II • Базовый уровень • Горы, туман и мосты памяти",
+    skyTop: "#081622", skyBot: "#1c3f4a", platColor: "#142a30", edgeColor: "#5eead4",
+    worldW: 2650,
+    plats: [
+      { x: 0, y: 520, w: 300, h: 300 },
+      { x: 380, y: 430, w: 220, h: 22 },
+      { x: 680, y: 370, w: 200, h: 22, mx: 65, spd: 1.0 },
+      { x: 960, y: 420, w: 220, h: 22 },
+      { x: 1270, y: 360, w: 210, h: 22 },
+      { x: 1560, y: 430, w: 220, h: 22 },
+      { x: 1860, y: 350, w: 210, h: 22 },
+      { x: 2160, y: 420, w: 360, h: 300 }
+    ],
+    spikes: [],
+    altars: [
+      { x: 1070, y: 394, q: "Что формирует основу общероссийской гражданской идентичности?", o: ["Общая история, культура, язык и ценности", "Изоляция отдельных регионов", "Отказ от исторической памяти"], c: 0, reward: 100 }
+    ],
+    enemies: [
+      { name: "Тень Пространства", section: "Раздел I", plat: 2, q: "Какой подход к изучению России является ключевым в курсе ОРГ?", h: "География + история + культура.", o: ["Многомерный системный подход", "Только рыночная статистика", "Изолированный взгляд"], c: 0 },
+      { name: "Тень Цивилизации", section: "Раздел II", plat: 6, q: "Что лежит в основе понятия «государство-цивилизация»?", h: "Ценности и преемственность.", o: ["Устойчивая социокультурная общность и собственный путь", "Только размер территории", "Копирование чужой модели"], c: 0 }
+    ]
+  },
+  {
+    biome: "cosmos", track: "lvl1",
+    title: "Уровень 2: Звёздный купол",
+    subtitle: "Раздел III • Средний уровень • Созвездия ценностей и лифты",
+    skyTop: "#0b0924", skyBot: "#2a1b4e", platColor: "#241942", edgeColor: "#c084fc",
+    worldW: 2800,
+    plats: [
+      { x: 0, y: 520, w: 280, h: 300 },
+      { x: 350, y: 440, w: 190, h: 22 },
+      { x: 630, y: 360, w: 170, h: 22, my: 55, spd: 1.3 },
+      { x: 890, y: 410, w: 200, h: 22 },
+      { x: 1180, y: 340, w: 190, h: 22 },
+      { x: 1460, y: 410, w: 190, h: 22, mx: 80, spd: 1.45 },
+      { x: 1740, y: 330, w: 190, h: 22 },
+      { x: 2020, y: 400, w: 200, h: 22 },
+      { x: 2300, y: 420, w: 380, h: 300 }
+    ],
+    spikes: [{ x: 960, y: 410, w: 48 }],
+    altars: [
+      { x: 1275, y: 314, q: "Какая последовательность точно отражает системную модель мировоззрения в курсе ОРГ?", o: ["Человек — семья — общество — государство — страна", "Государство — рынок — человек — семья", "Страна — корпорация — человек — семья"], c: 0, reward: 130 }
+    ],
+    enemies: [
+      { name: "Тень Сомнений", section: "Раздел III", plat: 4, q: "Чем ценностное единство общества отличается от простого совпадения интересов?", h: "Опора доверия и долгосрочных смыслов.", o: ["Оно связывает поколения через общие моральные ориентиры", "Оно зависит только от краткосрочной выгоды", "Оно исключает диалог между культурами"], c: 0 },
+      { name: "Тень Раскола", section: "Раздел III", plat: 7, q: "Как соотносятся свобода личности и солидарность в российской ценностной модели?", h: "Баланс прав и ответственности.", o: ["Личная свобода реализуется через ответственность перед обществом", "Солидарность полностью отменяет права личности", "Свобода означает отказ от любых обязательств"], c: 0 }
+    ]
+  },
+  {
+    biome: "city", track: "lvl2",
+    title: "Уровень 3: Неоновый полис",
+    subtitle: "Раздел IV • Повышенный уровень • Силуэты мегаполиса и мосты власти",
+    skyTop: "#071326", skyBot: "#0f3d5e", platColor: "#10283d", edgeColor: "#38bdf8",
+    worldW: 2950,
+    plats: [
+      { x: 0, y: 520, w: 280, h: 300 },
+      { x: 350, y: 430, w: 185, h: 22 },
+      { x: 630, y: 350, w: 165, h: 22, mx: 95, spd: 1.65 },
+      { x: 920, y: 410, w: 185, h: 22 },
+      { x: 1190, y: 325, w: 175, h: 22, my: 60, spd: 1.6 },
+      { x: 1460, y: 400, w: 195, h: 22 },
+      { x: 1740, y: 320, w: 185, h: 22 },
+      { x: 2020, y: 390, w: 185, h: 22, mx: 70, spd: 1.7 },
+      { x: 2290, y: 340, w: 195, h: 22 },
+      { x: 2560, y: 420, w: 320, h: 300 }
+    ],
+    spikes: [{ x: 1520, y: 400, w: 50 }],
+    altars: [
+      { x: 1557, y: 374, q: "Какая роль отведена системе сдержек и противовесов в механизме разделения властей?", o: ["Предотвращает концентрацию власти и защищает права граждан", "Передаёт все полномочия одной ветви власти", "Устраняет необходимость в судебном контроле"], c: 0, reward: 160 }
+    ],
+    enemies: [
+      { name: "Тень Произвола", section: "Раздел IV", plat: 3, q: "Какое из утверждений наиболее точно раскрывает взаимосвязь внутреннего и внешнего суверенитета?", h: "Верховенство внутри и независимость вовне.", o: ["Верховенство права и власти внутри страны обеспечивает независимость её внешней политики", "Внешний суверенитет возможен без внутреннего правопорядка", "Суверенитет означает отказ от международных договоров"], c: 0 },
+      { name: "Тень Федерализма", section: "Раздел IV", plat: 8, q: "В чём заключается конституционный баланс российского федерализма?", h: "Единство правового пространства + полномочия субъектов.", o: ["Сочетание единой государственности и разграничения предметов ведения с субъектами РФ", "Полная автономия субъектов без единой Конституции", "Отсутствие собственных органов власти у регионов"], c: 0 }
+    ]
+  },
+  {
+    biome: "sunset", track: "lvl3",
+    title: "Уровень 4: Закатные шпили",
+    subtitle: "Раздел V • Экзаменационный уровень • Горизонт технологий и финал",
+    skyTop: "#241029", skyBot: "#7c3f43", platColor: "#361c2b", edgeColor: "#f0cc62",
+    worldW: 3150,
+    plats: [
+      { x: 0, y: 520, w: 280, h: 300 },
+      { x: 350, y: 430, w: 175, h: 22 },
+      { x: 620, y: 345, w: 160, h: 22, mx: 105, spd: 1.9 },
+      { x: 920, y: 410, w: 175, h: 22 },
+      { x: 1190, y: 320, w: 165, h: 22, my: 65, spd: 1.85 },
+      { x: 1460, y: 400, w: 185, h: 22 },
+      { x: 1740, y: 315, w: 175, h: 22 },
+      { x: 2010, y: 390, w: 175, h: 22, mx: 85, spd: 2.0 },
+      { x: 2290, y: 320, w: 185, h: 22 },
+      { x: 2560, y: 380, w: 175, h: 22 },
+      { x: 2810, y: 420, w: 300, h: 300 }
+    ],
+    spikes: [{ x: 1525, y: 400, w: 48 }],
+    altars: [
+      { x: 1552, y: 374, q: "Почему технологический суверенитет невозможен без развития фундаментальной науки и образования?", o: ["Критически важные технологии требуют собственной научной школы и подготовки кадров", "Технологический суверенитет обеспечивается только импортом оборудования", "Наука и образование не влияют на безопасность страны"], c: 0, reward: 200 }
+    ],
+    enemies: [
+      { name: "Тень Забвения", section: "Раздел V", plat: 6, q: "Какая стратегия наиболее устойчива в условиях глобальных информационных и ценностных вызовов?", h: "Опора на ценности + критическое мышление + инновации.", o: ["Сочетание опоры на традиционные ценности, медиаграмотности и опережающей модернизации", "Полная изоляция от любых научных и культурных контактов", "Отказ от собственной идентичности ради унификации"], c: 0 },
+      { name: "Архитектор Теней", section: "Финал ОРГ", plat: 9, q: "Как в концепции ОРГ связываются человеческий капитал, право и образ будущего России?", h: "Человек как цель, право как опора, ценности как ориентир.", o: ["Развитие личности и общества опирается на устойчивые правовые институты и ценностный горизонт будущего", "Образ будущего строится исключительно на сырьевом экспорте", "Правовые институты должны заменять собой гражданскую ответственность"], c: 0 }
+    ]
+  }
+];
+
+const FALL_QUESTIONS = [
+  [
+    { q: "Штраф за падение (Ур. 1): Что объединяет народы России в единую гражданскую нацию?", o: ["Общая историческая судьба и гражданская ответственность", "Только географическое соседство", "Отказ от родных языков"], c: 0 },
+    { q: "Штраф за падение (Ур. 1): Какой главный принцип лежит в основе курса ОРГ?", o: ["Системный взгляд на государство, общество и ценности", "Изучение только одной исторической эпохи", "Отказ от связи с современностью"], c: 0 }
+  ],
+  [
+    { q: "Штраф за падение (Ур. 2): Какая ценность укрепляет доверие между поколениями?", o: ["Преемственность памяти и взаимоуважение", "Конкуренция без правил", "Отказ от традиций"], c: 0 },
+    { q: "Штраф за падение (Ур. 2): Что означает гражданская солидарность?", o: ["Готовность к взаимопомощи ради общих целей", "Равнодушие к проблемам общества", "Отказ от участия в жизни страны"], c: 0 }
+  ],
+  [
+    { q: "Штраф за падение (Ур. 3): Какой документ имеет высшую юридическую силу в РФ?", o: ["Конституция Российской Федерации", "Ведомственная инструкция", "Устный договор"], c: 0 },
+    { q: "Штраф за падение (Ур. 3): Сколько ветвей государственной власти закрепляет принцип разделения властей?", o: ["Три: законодательная, исполнительная и судебная", "Две: центральная и местная", "Одна единая ветвь"], c: 0 }
+  ],
+  [
+    { q: "Штраф за падение (Ур. 4): Что включает понятие «информационная безопасность»?", o: ["Защиту от дезинформации, киберугроз и манипуляций", "Запрет любых научных публикаций", "Отказ от цифровых технологий"], c: 0 },
+    { q: "Штраф за падение (Ур. 4): Главный ресурс устойчивого развития государства в XXI веке?", o: ["Человеческий капитал, наука и технологический суверенитет", "Только экспорт ресурсов", "Отказ от образования"], c: 0 }
+  ]
+];
+
+const STARS = Array.from({ length: 70 }, () => ({ x: Math.random() * 2800, y: Math.random() * 440, r: 0.8 + Math.random() * 2 }));
+const CITY_BUILDINGS = Array.from({ length: 28 }, (_, i) => ({ x: i * 115, w: 58 + (i % 3) * 24, h: 110 + ((i * 37) % 170) }));
+
+// === v6.4: CHARACTERS & ANSWER SHUFFLING ===
+const CHARACTERS = [
+  { id: "keeper", name: "Хранитель", icon: "◈", body: "#0a0e1a", scarf: "#e0b84b", eye: "#ffffff", perk: "+1 свиток знаний", desc: "Сбалансированный защитник архивов." },
+  { id: "scholar", name: "Архивариус", icon: "📜", body: "#102840", scarf: "#38bdf8", eye: "#7dd3fc", perk: "+20% очков за ответы", desc: "Сильный упор на знание теории ОРГ." },
+  { id: "runner", name: "Вестник", icon: "⚡", body: "#261436", scarf: "#c084fc", eye: "#f0abfc", perk: "Быстрый шаг и рывок", desc: "Легче проходит сложные платформы." }
+];
+let selectedCharId = "keeper";
+
+function getSelectedChar() {
+  return CHARACTERS.find(c => c.id === selectedCharId) || CHARACTERS[0];
+}
+
+function selectCharacter(id) {
+  selectedCharId = id;
+  const ch = getSelectedChar();
+  const badge = document.getElementById("selectedCharBadge");
+  if (badge) badge.innerHTML = `Выбранный персонаж: <b style="color:var(--accent)">${ch.name}</b> (${ch.perk})`;
+  renderCharGrid();
+  AudioEngine.sfx(660, 0.08, "triangle");
+}
+
+function renderCharGrid() {
+  const grid = document.getElementById("charGrid");
+  if (!grid) return;
+  grid.innerHTML = CHARACTERS.map(c => `
+    <div class="char-card ${c.id === selectedCharId ? "selected" : ""}" onclick="selectCharacter('${c.id}')">
+      <div class="char-avatar" style="background:${c.body};border-color:${c.scarf}">${c.icon}</div>
+      <div class="char-name">${c.name}</div>
+      <div class="char-perk">${c.perk}</div>
+      <div class="char-desc">${c.desc}</div>
+    </div>
+  `).join("");
+}
+
+function openInfoAndChars() {
+  renderCharGrid();
+  document.getElementById("menuOverlay").classList.remove("open");
+  document.getElementById("charInfoOverlay").classList.add("open");
+}
+
+function shuffleQuestionOptions(item) {
+  if (!item || !Array.isArray(item.o) || item.o.length < 2) return item;
+  const indices = item.o.map((_, i) => i);
+  for (let i = indices.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [indices[i], indices[j]] = [indices[j], indices[i]];
+  }
+  const newO = indices.map(i => item.o[i]);
+  const newC = indices.indexOf(item.c);
+  return { ...item, o: newO, c: newC };
+}
+
+// === CANVAS & STATE ===
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+let W = 0, H = 0;
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+window.addEventListener("resize", resize);
+resize();
+
+let keys = {};
+let tick = 0;
+let camX = 0;
+let state = {
+  mode: "menu",
+  levelIdx: 0,
+  completedLevels: new Set(),
+  scrolls: 5, maxScrolls: 5,
+  score: 0, shards: 0,
+  dashCd: 0, jumpsLeft: 2,
+  teaUsed: false, actUsed: false,
+  activeEnemy: null,
+  plats: [], shardsList: [], altars: [], enemies: [], portalOpen: false
+};
+let player = { x: 120, y: 470, vx: 0, vy: 0, w: 28, h: 42, grounded: false, facing: 1, invuln: 0 };
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 2100);
+}
+
+function loadLevel(idx) {
+  state.levelIdx = idx;
+  const L = LEVELS[idx];
+  const cfg = DIFFS[currentDiff];
+  const bonusScroll = selectedCharId === "keeper" ? 1 : 0;
+  state.maxScrolls = cfg.scrolls + bonusScroll;
+  state.scrolls = cfg.scrolls + bonusScroll;
+  state.teaUsed = false;
+  state.plats = L.plats.map((p, i) => ({ ...p, baseX: p.x, baseY: p.y, phase: i * 1.3, dx: 0, dy: 0 }));
+  const occupiedPlats = new Set(L.enemies.map(e => e.plat));
+  L.altars.forEach(a => {
+    const pIdx = L.plats.findIndex(p => a.x >= p.x && a.x <= p.x + p.w);
+    if (pIdx !== -1) occupiedPlats.add(pIdx);
+  });
+  state.shardsList = L.plats.map((p, i) => ({ p, i }))
+    .filter(({ i }) => i > 0 && i < L.plats.length - 1 && !occupiedPlats.has(i))
+    .map(({ p }, idx) => ({ x: p.x + p.w * 0.5, y: p.y - 34, taken: false, id: idx }));
+  state.altars = L.altars.map((a, i) => ({ ...a, used: false, id: i }));
+  state.enemies = L.enemies.map((e, i) => {
+    const p = state.plats[e.plat];
+    return { ...e, id: i, x: p.x + p.w * 0.5, y: p.y - 26, alive: true, cooldown: 0 };
+  });
+  state.portalOpen = false;
+  player = { x: 110, y: 470, vx: 0, vy: 0, w: 28, h: 42, grounded: false, facing: 1, invuln: 0 };
+  player.vx = 0; player.vy = 0;
+  state.jumpsLeft = 2;
+  camX = 0;
+  updateHUD();
+  if (state.mode === "play") AudioEngine.playTrack(L.track);
+  toast(`${L.title} — новая музыка и биом`);
+}
+
+function updateHUD() {
+  const sc = document.getElementById("scrolls");
+  sc.innerHTML = "";
+  for (let i = 0; i < state.maxScrolls; i++) {
+    const s = document.createElement("span");
+    s.className = "scroll" + (i >= state.scrolls ? " lost" : "");
+    s.textContent = "📜";
+    sc.appendChild(s);
+  }
+  const alive = state.enemies.filter(e => e.alive).length;
+  document.getElementById("hudLevel").textContent = `${state.levelIdx + 1}/${LEVELS.length}`;
+  document.getElementById("hudShards").textContent = state.shards;
+  document.getElementById("hudEnemies").textContent = `${state.enemies.length - alive}/${state.enemies.length}`;
+  document.getElementById("hudScore").textContent = Math.round(state.score);
+}
+
+window.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  const first = !keys[k];
+  keys[k] = true;
+
+  if (state.mode === "play" && first) {
+    if (k === "w" || k === "arrowup" || k === "ц" || k === " ") {
+      if (state.jumpsLeft > 0) {
+        player.vy = state.jumpsLeft === 2 ? -12.6 : -11.2;
+        state.jumpsLeft--;
+        player.grounded = false;
+        AudioEngine.sfx(state.jumpsLeft === 1 ? 390 : 540, 0.08);
+      }
+    }
+    if (k === "shift" && state.dashCd <= 0) {
+      player.vx = player.facing * 12.5;
+      state.dashCd = selectedCharId === "runner" ? 28 : 42;
+      player.invuln = Math.max(player.invuln, 16);
+      AudioEngine.sfx(720, 0.09, "triangle");
+    }
+    if (k === "e" || k === "у") tryInteractAltar();
+    if (k === "p" || k === "з") togglePause();
+  } else if (state.mode === "pause" && first && (k === "p" || k === "з")) {
+    togglePause();
+  }
+  if (k === " ") e.preventDefault();
+});
+window.addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+
+function startGame(levelIdx = 0) {
+  closeOverlays();
+  state.score = 0;
+  state.shards = 0;
+  state.completedLevels.clear();
+  state.mode = "play";
+  loadLevel(levelIdx);
+  document.getElementById("hud").style.display = "flex";
+  document.getElementById("bottomHint").style.display = "block";
+  AudioEngine.playTrack(LEVELS[levelIdx].track);
+  AudioEngine.sfx(560, 0.12);
+}
+
+function openLevels() {
+  const wrap = document.getElementById("levelsList");
+  wrap.innerHTML = LEVELS.map((L, i) => {
+    const done = state.completedLevels.has(i) ? "✅ Пройден" : "○ Не пройден";
+    return `<div style="display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,0.05);padding:12px 14px;border-radius:12px;border:1px solid var(--border)">
+      <div><b>${L.title}</b><div style="font-size:12px;color:var(--muted)">${L.subtitle} • ${done}</div></div>
+      <button class="primary" onclick="jumpToLevel(${i})">Играть</button>
+    </div>`;
+  }).join("");
+  document.getElementById("levelsOverlay").classList.add("open");
+}
+
+function jumpToLevel(i) {
+  closeOverlays();
+  state.mode = "play";
+  loadLevel(i);
+  document.getElementById("hud").style.display = "flex";
+  document.getElementById("bottomHint").style.display = "block";
+  AudioEngine.playTrack(LEVELS[i].track);
+}
+
+function togglePause() {
+  if (state.mode === "play") {
+    state.mode = "pause";
+    document.getElementById("pauseOverlay").classList.add("open");
+  } else if (state.mode === "pause") {
+    state.mode = "play";
+    document.getElementById("pauseOverlay").classList.remove("open");
+  }
+}
+
+function backToMenuFromInfo() {
+  document.getElementById("charInfoOverlay").classList.remove("open");
+  if (state.mode === "menu") {
+    document.getElementById("menuOverlay").classList.add("open");
+  }
+}
+
+function closeOverlays(keepCutscene = false) {
+  document.querySelectorAll(".overlay").forEach(o => o.classList.remove("open"));
+  const pr = document.getElementById("prologueOverlay");
+  if (pr) pr.classList.remove("open", "fading");
+  const cs = document.getElementById("cutsceneOverlay");
+  if (!keepCutscene && cs) cs.classList.remove("open");
+  const csOpen = cs && cs.classList.contains("open");
+  if (csOpen) state.mode = "cutscene";
+  else if (state.mode === "pause" || state.mode === "cutscene") state.mode = "play";
+}
+function openCheat() { document.getElementById("cheatOverlay").classList.add("open"); }
+function openScores() {
+  const list = JSON.parse(localStorage.getItem("org_v3_scores") || "[]");
+  document.getElementById("scoreBody").innerHTML = list.length
+    ? list.map(r => `<tr><td>${r.name}</td><td>${r.diff}</td><td>${r.levels}/4</td><td style="color:var(--accent);font-weight:700">${r.score}</td></tr>`).join("")
+    : `<tr><td colspan="4" style="color:var(--muted)">Пока нет результатов.</td></tr>`;
+  document.getElementById("scoreOverlay").classList.add("open");
+}
+
+function saveScore() {
+  const name = document.getElementById("playerName").value.trim() || "Игрок";
+  const list = JSON.parse(localStorage.getItem("org_v3_scores") || "[]");
+  list.push({ name, diff: DIFFS[currentDiff].label, levels: state.completedLevels.size, score: Math.round(state.score) });
+  list.sort((a, b) => b.score - a.score);
+  localStorage.setItem("org_v3_scores", JSON.stringify(list.slice(0, 15)));
+}
+
+function endGame(win) {
+  state.mode = "end";
+  if (typeof saveProgress === "function") saveProgress();
+  saveScore();
+  document.getElementById("endBadge").textContent = win ? "КАМПАНИЯ ПРОЙДЕНА" : "ПОРАЖЕНИЕ";
+  document.getElementById("endTitle").textContent = win ? "Хроники ОРГ завершены!" : "Свитки знаний закончились...";
+  document.getElementById("endDesc").textContent =
+    `Пройдено уровней: ${state.completedLevels.size} / ${LEVELS.length} • Фрагментов: ${state.shards} • Итоговые очки: ${Math.round(state.score)}`;
+  document.getElementById("endOverlay").classList.add("open");
+}
+
+// === INTERACTIVE ALTAR ===
+function triggerFallPenalty() {
+  const pool = FALL_QUESTIONS[state.levelIdx] || FALL_QUESTIONS[0];
+  const fq = pool[Math.floor(Math.random() * pool.length)];
+  state.mode = "battle";
+  state.activeEnemy = {
+    name: "Штраф за падение!",
+    section: `Уровень ${state.levelIdx + 1} • Восстановление`,
+    isFallPenalty: true,
+    q: fq.q, o: fq.o, c: fq.c,
+    h: "Ответь правильно, чтобы продолжить без потери свитка.",
+    reward: 20
+  };
+  state.actUsed = false;
+  document.getElementById("bEnemyName").textContent = "Штраф за падение!";
+  document.getElementById("bSection").textContent = `Уровень ${state.levelIdx + 1} • Дополнительный вопрос`;
+  document.getElementById("bHpFill").style.width = `${(state.scrolls / state.maxScrolls) * 100}%`;
+  document.getElementById("btnItem").disabled = state.teaUsed;
+  document.getElementById("btnAct").disabled = false;
+  document.getElementById("quizPhase").style.display = "block";
+  document.getElementById("dodgePhase").classList.remove("active");
+  document.getElementById("bHint").textContent = "";
+  document.getElementById("bFeedback").textContent = "Ты упал с платформы! Ответь на дополнительный вопрос.";
+  renderBattleQuestion(state.activeEnemy);
+  document.getElementById("battleOverlay").classList.add("open");
+  AudioEngine.sfx(220, 0.2, "sawtooth");
+}
+
+function tryInteractAltar() {
+  const alt = state.altars.find(a => !a.used && Math.hypot(player.x - a.x, player.y - a.y) < 58);
+  if (!alt) return;
+  state.mode = "battle";
+  state.activeEnemy = { ...alt, name: "Алтарь Знаний", section: "Интерактивный терминал", isAltar: true };
+  state.actUsed = false;
+  document.getElementById("bEnemyName").textContent = "Алтарь Знаний";
+  document.getElementById("bSection").textContent = "Интерактивный терминал";
+  document.getElementById("bHpFill").style.width = `${(state.scrolls / state.maxScrolls) * 100}%`;
+  document.getElementById("btnItem").disabled = state.teaUsed;
+  document.getElementById("btnAct").disabled = false;
+  document.getElementById("quizPhase").style.display = "block";
+  document.getElementById("dodgePhase").classList.remove("active");
+  document.getElementById("bHint").textContent = "";
+  document.getElementById("bFeedback").textContent = "";
+  renderBattleQuestion(state.activeEnemy);
+  document.getElementById("battleOverlay").classList.add("open");
+  AudioEngine.sfx(620, 0.12);
+}
+
+// === BATTLE SYSTEM ===
+function startBattle(enemy) {
+  state.mode = "battle";
+  state.activeEnemy = enemy;
+  state.actUsed = false;
+  document.getElementById("bEnemyName").textContent = enemy.name;
+  document.getElementById("bSection").textContent = enemy.section;
+  document.getElementById("bHpFill").style.width = `${(state.scrolls / state.maxScrolls) * 100}%`;
+  document.getElementById("btnItem").disabled = state.teaUsed;
+  document.getElementById("btnAct").disabled = false;
+  document.getElementById("quizPhase").style.display = "block";
+  document.getElementById("dodgePhase").classList.remove("active");
+  document.getElementById("bHint").textContent = "";
+  document.getElementById("bFeedback").textContent = "";
+  renderBattleQuestion(enemy);
+  document.getElementById("battleOverlay").classList.add("open");
+  AudioEngine.sfx(320, 0.14, "triangle");
+}
+
+function renderBattleQuestion(enemy) {
+  const shuffled = shuffleQuestionOptions(enemy);
+  state.activeEnemy.c = shuffled.c;
+  state.activeEnemy.o = shuffled.o;
+  document.getElementById("bQuestion").textContent = shuffled.q;
+  const opts = document.getElementById("bOptions");
+  opts.innerHTML = "";
+  shuffled.o.forEach((text, idx) => {
+    const b = document.createElement("button");
+    b.className = "opt-btn";
+    b.textContent = text;
+    b.onclick = () => answerBattle(idx, b);
+    opts.appendChild(b);
+  });
+}
+
+function battleFight() { document.getElementById("quizPhase").style.display = "block"; document.getElementById("dodgePhase").classList.remove("active"); }
+
+function battleAct() {
+  if (state.actUsed || !state.activeEnemy) return;
+  state.actUsed = true;
+  document.getElementById("btnAct").disabled = true;
+  document.getElementById("bHint").textContent = `Подсказка: ${state.activeEnemy.h || "Опирайтесь на системный подход курса ОРГ."}`;
+  const btns = [...document.querySelectorAll(".opt-btn")];
+  for (let i = 0; i < btns.length; i++) {
+    if (i !== state.activeEnemy.c) { btns[i].disabled = true; btns[i].style.opacity = 0.25; break; }
+  }
+  AudioEngine.sfx(660, 0.08);
+}
+
+function battleItem() {
+  if (state.teaUsed) return;
+  state.teaUsed = true;
+  document.getElementById("btnItem").disabled = true;
+  if (state.scrolls < state.maxScrolls) state.scrolls++;
+  document.getElementById("bHpFill").style.width = `${(state.scrolls / state.maxScrolls) * 100}%`;
+  document.getElementById("bFeedback").textContent = "☕ Чай РАНХиГС восстановлен! +1 свиток.";
+  updateHUD();
+  AudioEngine.sfx(780, 0.12);
+}
+
+function battleMercy() {
+  document.getElementById("battleOverlay").classList.remove("open");
+  if (state.activeEnemy && !state.activeEnemy.isAltar) state.activeEnemy.cooldown = 120;
+  player.invuln = 60;
+  state.mode = "play";
+}
+
+function answerBattle(idx, btn) {
+  const e = state.activeEnemy;
+  const btns = [...document.querySelectorAll(".opt-btn")];
+  btns.forEach(b => b.disabled = true);
+  if (idx === e.c) {
+    btn.classList.add("correct");
+    const charMult = selectedCharId === "scholar" ? 1.2 : 1.0;
+    const pts = (e.reward || 150) * DIFFS[currentDiff].scoreMult * charMult;
+    state.score += pts;
+    document.getElementById("bFeedback").textContent = `✅ Верно! +${Math.round(pts)} очков.`;
+    AudioEngine.sfx(880, 0.15);
+    setTimeout(() => {
+      if (e.isFallPenalty) {
+        // Penalty cleared
+      } else if (e.isAltar) {
+        const orig = state.altars.find(a => a.id === e.id);
+        if (orig) orig.used = true;
+      } else {
+        const orig = state.enemies.find(en => en.id === e.id);
+        if (orig) orig.alive = false;
+      }
+      if (state.enemies.every(en => !en.alive)) state.portalOpen = true;
+      updateHUD();
+      document.getElementById("battleOverlay").classList.remove("open");
+      state.mode = "play";
+    }, 800);
+  } else {
+    btn.classList.add("wrong");
+    document.getElementById("bFeedback").textContent = "Ошибка! Приготовься уклоняться!";
+    AudioEngine.sfx(200, 0.2, "sawtooth");
+    setTimeout(() => startDodgePhase(), 650);
+  }
+}
+
+function startDodgePhase() {
+  document.getElementById("quizPhase").style.display = "none";
+  document.getElementById("dodgePhase").classList.add("active");
+  const bc = document.getElementById("battleCanvas");
+  const bctx = bc.getContext("2d");
+  let hx = bc.width / 2, hy = bc.height / 2, prevX = hx, prevY = hy;
+  let hit = false;
+  const cfg = DIFFS[currentDiff];
+  const speed = cfg.bulletSpeed * (state.actUsed ? 0.72 : 1.0);
+  const bullets = Array.from({ length: 10 }, (_, i) => {
+    const type = i % 3 === 0 ? "blue" : (i % 3 === 1 ? "orange" : "white");
+    return { x: i * 33 + 12, y: -20 - (i % 4) * 45, vx: (i % 2 === 0 ? 1.25 : -1.25) * speed, vy: (2.1 + (i % 3) * 0.45) * speed, type };
+  });
+  const t0 = performance.now();
+  function bLoop(now) {
+    const dt = (now - t0) / 1000;
+    prevX = hx; prevY = hy;
+    if (keys["arrowleft"] || keys["a"] || keys["ф"]) hx -= 3.8;
+    if (keys["arrowright"] || keys["d"] || keys["в"]) hx += 3.8;
+    if (keys["arrowup"] || keys["w"] || keys["ц"]) hy -= 3.8;
+    if (keys["arrowdown"] || keys["s"] || keys["ы"]) hy += 3.8;
+    hx = Math.max(12, Math.min(bc.width - 12, hx));
+    hy = Math.max(12, Math.min(bc.height - 12, hy));
+    const moving = Math.hypot(hx - prevX, hy - prevY) > 0.2;
+
+    bctx.clearRect(0, 0, bc.width, bc.height);
+    bctx.fillStyle = hit ? "#ffffff" : "#ff4d6d";
+    bctx.beginPath(); bctx.arc(hx, hy, 7, 0, Math.PI * 2); bctx.fill();
+
+    bullets.forEach(b => {
+      b.x += b.vx; b.y += b.vy;
+      if (b.x < 8 || b.x > bc.width - 8) b.vx *= -1;
+      if (b.y > bc.height + 12) b.y = -15;
+      bctx.fillStyle = b.type === "blue" ? "#38bdf8" : (b.type === "orange" ? "#fb923c" : "#ffffff");
+      bctx.beginPath(); bctx.arc(b.x, b.y, 6, 0, Math.PI * 2); bctx.fill();
+      if (!hit && Math.hypot(b.x - hx, b.y - hy) < 12) {
+        const safe = (b.type === "blue" && !moving) || (b.type === "orange" && moving);
+        if (!safe) { hit = true; AudioEngine.sfx(160, 0.22, "square"); }
+      }
+    });
+
+    if (dt < cfg.dodgeSec && state.mode === "battle") requestAnimationFrame(bLoop);
+    else {
+      if (hit) {
+        state.scrolls = Math.max(0, state.scrolls - 1);
+        document.getElementById("bHpFill").style.width = `${(state.scrolls / state.maxScrolls) * 100}%`;
+        updateHUD();
+      }
+      if (state.scrolls <= 0) {
+        document.getElementById("battleOverlay").classList.remove("open");
+        endGame(false);
+      } else {
+        document.getElementById("dodgePhase").classList.remove("active");
+        document.getElementById("quizPhase").style.display = "block";
+        document.getElementById("bFeedback").textContent = hit ? "Потерян 1 свиток. Попробуй снова!" : "Уклонение удалось! Отвечай снова.";
+        [...document.querySelectorAll(".opt-btn")].forEach(b => { b.disabled = false; b.classList.remove("wrong"); });
+      }
+    }
+  }
+  requestAnimationFrame(bLoop);
+}
+
+// === MAIN LOOP ===
+function update() {
+  tick += 0.03;
+  if (state.mode !== "play") return;
+
+  state.plats.forEach(p => {
+    const prevX = p.x, prevY = p.y;
+    if (p.mx) p.x = p.baseX + Math.sin(tick * p.spd + p.phase) * p.mx;
+    if (p.my) p.y = p.baseY + Math.sin(tick * p.spd + p.phase) * p.my;
+    p.dx = p.x - prevX; p.dy = p.y - prevY;
+  });
+
+  if (state.dashCd > 0) state.dashCd--;
+  if (player.invuln > 0) player.invuln--;
+
+  const moveSpeed = selectedCharId === "runner" ? 5.6 : 4.8;
+  if (keys["arrowleft"] || keys["a"] || keys["ф"]) { player.vx = -moveSpeed; player.facing = -1; }
+  else if (keys["arrowright"] || keys["d"] || keys["в"]) { player.vx = moveSpeed; player.facing = 1; }
+  else player.vx *= 0.78;
+
+  player.vy += 0.58;
+  player.x += player.vx;
+  player.y += player.vy;
+  player.x = Math.max(18, Math.min(LEVELS[state.levelIdx].worldW - 18, player.x));
+
+  player.grounded = false;
+  state.plats.forEach(p => {
+    if (player.x + player.w * 0.5 > p.x && player.x - player.w * 0.5 < p.x + p.w) {
+      if (player.vy >= 0 && player.y + player.h * 0.5 >= p.y && player.y + player.h * 0.5 <= p.y + 24) {
+        player.y = p.y - player.h * 0.5;
+        player.vy = 0;
+        player.grounded = true;
+        state.jumpsLeft = 2;
+        player.x += p.dx;
+      }
+    }
+  });
+
+  state.shardsList.forEach(s => {
+    if (!s.taken && Math.hypot(player.x - s.x, player.y - s.y) < 26) {
+      s.taken = true;
+      state.shards++;
+      state.score += 50 * DIFFS[currentDiff].scoreMult;
+      AudioEngine.sfx(920, 0.08);
+      updateHUD();
+    }
+  });
+
+  LEVELS[state.levelIdx].spikes.forEach(s => {
+    if (player.invuln === 0 && player.x > s.x && player.x < s.x + s.w && player.y + player.h * 0.5 > s.y - 16) {
+      player.invuln = 70;
+      player.vy = -9.5;
+      state.scrolls = Math.max(0, state.scrolls - 1);
+      updateHUD();
+      AudioEngine.sfx(180, 0.16, "sawtooth");
+      if (state.scrolls <= 0) endGame(false);
+    }
+  });
+
+  state.enemies.forEach(e => {
+    const p = state.plats[e.plat];
+    e.x = p.x + p.w * 0.5;
+    e.y = p.y - 26;
+    if (e.cooldown > 0) e.cooldown--;
+    if (e.alive && e.cooldown === 0 && Math.hypot(player.x - e.x, player.y - e.y) < 38) startBattle(e);
+  });
+
+  const lastPlat = LEVELS[state.levelIdx].plats[LEVELS[state.levelIdx].plats.length - 1];
+  const portalX = lastPlat.x + lastPlat.w * 0.65;
+  const portalY = lastPlat.y - 40;
+  if (state.portalOpen && Math.hypot(player.x - portalX, player.y - portalY) < 48) {
+    const finishedIdx = state.levelIdx;
+    state.completedLevels.add(finishedIdx);
+    if (typeof saveProgress === "function") saveProgress();
+    state.portalOpen = false;
+    player.x = 120;
+    AudioEngine.sfx(1040, 0.22);
+    const isFinal = finishedIdx + 1 >= LEVELS.length;
+    if (typeof openPostLevelCutscene === "function") {
+      openPostLevelCutscene(finishedIdx, isFinal);
+    } else if (!isFinal) {
+      loadLevel(finishedIdx + 1);
+    } else {
+      endGame(true);
+    }
+  }
+
+  if (player.y > 760) {
+    player.x = 110;
+    player.y = 460;
+    player.vx = 0;
+    player.vy = 0;
+    state.jumpsLeft = 2;
+    triggerFallPenalty();
+    return;
+  }
+
+  const targetCam = Math.max(0, Math.min(LEVELS[state.levelIdx].worldW - W, player.x - W * 0.42));
+  camX += (targetCam - camX) * 0.08;
+}
+
+function drawBiomeBackground(L) {
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, L.skyTop);
+  grad.addColorStop(1, L.skyBot);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  if (L.biome === "forest") {
+    ctx.fillStyle = "rgba(13, 35, 44, 0.65)";
+    for (let i = 0; i < 8; i++) {
+      const mx = i * 320 - (camX * 0.18) % 320;
+      ctx.beginPath(); ctx.moveTo(mx - 120, H); ctx.lineTo(mx + 60, H * 0.45); ctx.lineTo(mx + 240, H); ctx.fill();
+    }
+    ctx.fillStyle = "rgba(7, 22, 29, 0.85)";
+    for (let i = 0; i < 24; i++) {
+      const tx = i * 110 - (camX * 0.35) % 110;
+      ctx.beginPath(); ctx.moveTo(tx, H - 70); ctx.lineTo(tx + 25, H - 220); ctx.lineTo(tx + 50, H - 70); ctx.fill();
+    }
+  } else if (L.biome === "cosmos") {
+    STARS.forEach(s => {
+      const sx = (s.x - camX * 0.15) % (W + 40);
+      const tw = 0.4 + 0.6 * Math.sin(tick * 2 + s.x);
+      ctx.fillStyle = `rgba(233, 213, 255, ${tw})`;
+      ctx.beginPath(); ctx.arc(sx < 0 ? sx + W + 40 : sx, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.strokeStyle = "rgba(192, 132, 252, 0.18)";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(W * 0.72 - camX * 0.08, H * 0.32, 130, 0, Math.PI * 2); ctx.stroke();
+  } else if (L.biome === "city") {
+    CITY_BUILDINGS.forEach((b, i) => {
+      const bx = b.x - (camX * 0.32) % 900;
+      ctx.fillStyle = "rgba(8, 22, 40, 0.85)";
+      ctx.fillRect(bx, H - b.h - 40, b.w, b.h + 40);
+      ctx.fillStyle = i % 2 === 0 ? "rgba(56, 189, 248, 0.35)" : "rgba(240, 204, 98, 0.25)";
+      for (let wy = H - b.h - 20; wy < H - 100; wy += 24) {
+        ctx.fillRect(bx + 10, wy, 8, 10);
+        ctx.fillRect(bx + 28, wy, 8, 10);
+      }
+    });
+  } else if (L.biome === "sunset") {
+    const sunX = W * 0.76 - camX * 0.06;
+    const sunY = H * 0.44;
+    const sg = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 170);
+    sg.addColorStop(0, "rgba(253, 224, 71, 0.95)");
+    sg.addColorStop(0.5, "rgba(251, 146, 60, 0.45)");
+    sg.addColorStop(1, "rgba(251, 146, 60, 0)");
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(sunX, sunY, 170, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(28, 12, 24, 0.78)";
+    for (let i = 0; i < 16; i++) {
+      const sx = i * 160 - (camX * 0.28) % 160;
+      ctx.fillRect(sx, H - 240 - (i % 3) * 45, 36, 260);
+    }
+  }
+}
+
+function draw() {
+  const L = LEVELS[state.levelIdx];
+  drawBiomeBackground(L);
+
+  ctx.save();
+  ctx.translate(-camX, H - 520 - 120);
+
+  state.plats.forEach((p, i) => {
+    ctx.fillStyle = i === 0 ? "#090f1d" : L.platColor;
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+    ctx.fillStyle = (p.mx || p.my) ? "#22d3ee" : L.edgeColor;
+    ctx.fillRect(p.x, p.y, p.w, 4);
+  });
+
+  L.spikes.forEach(s => {
+    ctx.fillStyle = "#ff4d6d";
+    for (let x = s.x; x < s.x + s.w; x += 12) {
+      ctx.beginPath(); ctx.moveTo(x, s.y); ctx.lineTo(x + 6, s.y - 18); ctx.lineTo(x + 12, s.y); ctx.fill();
+    }
+  });
+
+  state.shardsList.forEach(s => {
+    if (s.taken) return;
+    const bob = Math.sin(tick * 3 + s.id) * 5;
+    ctx.fillStyle = "#f0cc62";
+    ctx.beginPath(); ctx.arc(s.x, s.y + bob, 7, 0, Math.PI * 2); ctx.fill();
+  });
+
+  state.altars.forEach(a => {
+    const active = !a.used;
+    const pulse = 0.72 + 0.28 * Math.sin(tick * 4 + a.id);
+    ctx.save();
+    const glow = ctx.createRadialGradient(a.x, a.y - 24, 3, a.x, a.y - 24, active ? 52 : 28);
+    glow.addColorStop(0, active ? `rgba(34, 211, 238, ${0.55 * pulse})` : "rgba(100, 116, 139, 0.22)");
+    glow.addColorStop(0.55, active ? `rgba(224, 184, 75, ${0.24 * pulse})` : "rgba(100, 116, 139, 0.05)");
+    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(a.x, a.y - 24, active ? 52 : 28, 0, Math.PI * 2); ctx.fill();
+
+    if (active) {
+      const beam = ctx.createLinearGradient(a.x, a.y - 12, a.x, a.y - 135);
+      beam.addColorStop(0, `rgba(125, 211, 252, ${0.32 * pulse})`);
+      beam.addColorStop(1, "rgba(125, 211, 252, 0)");
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(a.x - 10, a.y - 14);
+      ctx.lineTo(a.x + 10, a.y - 14);
+      ctx.lineTo(a.x + 22, a.y - 135);
+      ctx.lineTo(a.x - 22, a.y - 135);
+      ctx.closePath(); ctx.fill();
+    }
+
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath(); ctx.roundRect(a.x - 24, a.y - 8, 48, 8, 3); ctx.fill();
+    ctx.fillStyle = "#334155";
+    ctx.beginPath(); ctx.roundRect(a.x - 17, a.y - 16, 34, 9, 3); ctx.fill();
+    ctx.fillStyle = "#475569";
+    ctx.beginPath(); ctx.moveTo(a.x - 14, a.y - 16); ctx.lineTo(a.x - 10, a.y - 28); ctx.lineTo(a.x + 10, a.y - 28); ctx.lineTo(a.x + 14, a.y - 16); ctx.closePath(); ctx.fill();
+
+    const orbY = a.y - 42 + Math.sin(tick * 3.2 + a.id) * 4;
+    ctx.fillStyle = active ? "#f0cc62" : "#64748b";
+    ctx.beginPath();
+    ctx.moveTo(a.x, orbY - 10);
+    ctx.lineTo(a.x + 8, orbY);
+    ctx.lineTo(a.x, orbY + 10);
+    ctx.lineTo(a.x - 8, orbY);
+    ctx.closePath(); ctx.fill();
+    if (active) {
+      ctx.strokeStyle = "#67e8f9"; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+
+    ctx.fillStyle = "#fff"; ctx.font = "bold 11px Inter, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(a.used ? "Алтарь ✓" : "[E] Алтарь", a.x, orbY - 16);
+    ctx.restore();
+  });
+
+  const lastP = L.plats[L.plats.length - 1];
+  const px = lastP.x + lastP.w * 0.65, py = lastP.y - 40;
+  ctx.strokeStyle = state.portalOpen ? "#2ecc71" : "rgba(255,255,255,0.22)";
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.ellipse(px, py, 24, 42, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = "#f5f7fc"; ctx.font = "bold 12px Inter, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(state.portalOpen ? "ПОРТАЛ ОТКРЫТ" : "Победи всех теней", px, py - 52);
+
+  state.enemies.forEach(e => {
+    if (!e.alive) return;
+    const bob = Math.sin(tick * 2.5 + e.id) * 5;
+    ctx.fillStyle = "rgba(15, 10, 30, 0.95)";
+    ctx.beginPath(); ctx.ellipse(e.x, e.y + bob, 18, 24, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#e0b84b"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = "#ff4d6d";
+    ctx.beginPath(); ctx.arc(e.x - 6, e.y + bob - 5, 3, 0, Math.PI * 2); ctx.arc(e.x + 6, e.y + bob - 5, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#f5f7fc"; ctx.font = "bold 12px Inter, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(e.name, e.x, e.y + bob - 34);
+  });
+
+  const blink = player.invuln > 0 && Math.floor(player.invuln / 5) % 2 === 0;
+  if (!blink) {
+    const ch = getSelectedChar();
+    ctx.strokeStyle = ch.scarf; ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y - 6);
+    ctx.quadraticCurveTo(player.x - player.facing * 18, player.y + Math.sin(tick * 6) * 6, player.x - player.facing * 26, player.y + 4);
+    ctx.stroke();
+
+    ctx.fillStyle = ch.body;
+    ctx.beginPath(); ctx.roundRect(player.x - player.w / 2, player.y - player.h / 2, player.w, player.h, 10); ctx.fill();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.stroke();
+
+    ctx.fillStyle = ch.eye;
+    const eyeOff = player.facing * 4;
+    ctx.beginPath(); ctx.arc(player.x + eyeOff - 4, player.y - 8, 3, 0, Math.PI * 2); ctx.arc(player.x + eyeOff + 4, player.y - 8, 3, 0, Math.PI * 2); ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// === PROLOGUE & ARCHIVE (v4) ===
+const PROLOGUE_SCENES = [
+  {
+    title: "Глава 0 • Пробуждение в Синем Полисе",
+    text: "Система активирована…\nИсторическая память: фрагментирована.\nСвязь между прошлым, настоящим и будущим нарушена.\n\nТы стоишь на границе цифрового города, где огни ещё живы, но архивы утратили нити. Государственность — это не просто территория, законы и границы. Это история, культура, люди и ценности, которые удерживают общество вместе.",
+    choices: [
+      { label: "«Я готов к испытанию — восстановим связи»", reply: "Проводник: «Тогда шагнём за порог. Каждая платформа здесь — шаг от предания к закону»." },
+      { label: "«Расскажи подробнее, что здесь сломалось»", reply: "Проводник: «Стерлись контуры преемственности: от древних вечевых и земских корней до Конституции и суверенитета»." },
+      { label: "«Начать путешествие без лишних слов»", reply: "Проводник: «Решительность — тоже гражданская черта. Портал в Северный лес готов»." }
+    ]
+  },
+  {
+    title: "Глава I • Корни и суверенитет",
+    text: "В памяти полиса вспыхивают первые хроники: формирование российской государственности шло через испытания, созидание и защиту рубежей.\n\nГосударственный суверенитет и территориальная целостность — не замкнутая стена, а право народа самому определять судьбу страны и беречь её пространство.",
+    choices: [
+      { label: "Сохранить в архиве память о предках и рубежах", reply: "Фрагмент «Историческая преемственность» отмечен в журнале узла." },
+      { label: "Сверить суверенитет с живой культурой регионов", reply: "Проводник: «Верно: сила страны в единстве её многонационального народа»." }
+    ]
+  },
+  {
+    title: "Глава II • Закон, права и власть",
+    text: "Над проспектами проступает каркас Конституции Российской Федерации. Разделение властей, федерализм и баланс институтов защищают порядок.\n\nНо закон оживает лишь там, где права и свободы гражданина соединяются с обязанностями, уважением к другому и гражданской ответственностью.",
+    choices: [
+      { label: "Выбрать путь правового диалога и ответственности", reply: "Проводник: «Институты крепнут, когда общество участвует в их развитии, а не ждёт чуда со стороны»." },
+      { label: "Проверить баланс прав и обязанностей", reply: "Запись добавлена: «Свобода личности неотделима от ответственности перед обществом»." }
+    ]
+  },
+  {
+    title: "Глава III • Ценности и горизонт",
+    text: "В глубине узла мерцают традиционные духовно-нравственные ценности, культурное наследие, патриотизм и взаимоуважение.\n\nЛичность и общество не стоят в стороне от государства: именно их выбор превращает карту и кодексы в живую цивилизацию, обращённую в будущее.",
+    choices: [
+      { label: "Принять эстафету Хранителя", reply: "Проводник: «Впереди четыре биома — от Северного леса до Закатных шпилей»." },
+      { label: "Сверить маршрут с кодексом ОРГ", reply: "Проводник: «Собирай фрагменты, активируй алтари [E] и рассеивай тени»." }
+    ]
+  },
+  {
+    title: "Финал пролога • Готовность к запуску",
+    text: "Путешествие начинается. Твоя задача — восстановить ключевые элементы российской государственности и раскрыть их значение.\n\nС каждым пройденным уровнем в цифровой мир будет возвращаться свет, а архив пополнится новыми воспоминаниями.",
+    choices: [],
+    isFinal: true
+  }
+];
+
+const ARCHIVE_MEMORIES = [
+  { id: "roots", title: "I. История и суверенитет", desc: "Связь поколений, защита рубежей и территориальная целостность как основа самостоятельного развития." },
+  { id: "law", title: "II. Конституция и система власти", desc: "Разделение властей, федерализм, права и свободы граждан в единстве с обязанностями." },
+  { id: "values", title: "III. Ценности и многонациональное единство", desc: "Культурное наследие, взаимоуважение народов, патриотизм и солидарность общества." },
+  { id: "future", title: "IV. Личность, общество и вызовы будущего", desc: "Гражданская ответственность, технологический суверенитет и созидательный образ завтрашнего дня." }
+];
+
+const prologueState = { sceneIdx: 0, timer: null, fullText: "", charIdx: 0, choiceIdx: -1, fromMenu: false };
+
+function renderPrologueDots() {
+  const wrap = document.getElementById("prologueDots");
+  if (!wrap) return;
+  wrap.innerHTML = PROLOGUE_SCENES.map((_, i) => {
+    const cls = i === prologueState.sceneIdx ? "active" : (i < prologueState.sceneIdx ? "done" : "");
+    return `<span class="prologue-dot ${cls}"></span>`;
+  }).join("");
+}
+
+function typePrologueScene(idx) {
+  clearTimeout(prologueState.timer);
+  prologueState.sceneIdx = idx;
+  prologueState.choiceIdx = -1;
+  const sc = PROLOGUE_SCENES[idx];
+  document.getElementById("prologueSceneTitle").textContent = sc.title;
+  renderPrologueDots();
+
+  const replyEl = document.getElementById("prologueReply");
+  replyEl.textContent = "";
+  replyEl.classList.remove("show");
+
+  const choicesEl = document.getElementById("prologueChoices");
+  choicesEl.innerHTML = "";
+  sc.choices.forEach((ch, cIdx) => {
+    const b = document.createElement("button");
+    b.className = "choice-btn";
+    b.textContent = ch.label;
+    b.onclick = () => {
+      prologueState.choiceIdx = cIdx;
+      state.score += 15;
+      [...choicesEl.querySelectorAll(".choice-btn")].forEach((el, k) => el.classList.toggle("picked", k === cIdx));
+      replyEl.textContent = ch.reply;
+      replyEl.classList.add("show");
+      AudioEngine.sfx(640 + cIdx * 90, 0.09, "triangle", 0.04);
+    };
+    choicesEl.appendChild(b);
+  });
+
+  const isLast = idx >= PROLOGUE_SCENES.length - 1;
+  document.getElementById("btnPrologueNext").style.display = isLast ? "none" : "inline-block";
+  document.getElementById("btnPrologueStart").style.display = isLast ? "inline-block" : "none";
+
+  prologueState.fullText = sc.text;
+  prologueState.charIdx = 0;
+  const textEl = document.getElementById("prologueText");
+  textEl.innerHTML = '<span class="type-cursor"></span>';
+
+  function stepType() {
+    if (prologueState.charIdx < prologueState.fullText.length) {
+      prologueState.charIdx++;
+      const shown = prologueState.fullText.slice(0, prologueState.charIdx).replace(/\n/g, "<br>");
+      textEl.innerHTML = shown + '<span class="type-cursor"></span>';
+      if (prologueState.charIdx % 4 === 0) AudioEngine.sfx(520 + (prologueState.charIdx % 7) * 28, 0.025, "sine", 0.014);
+      prologueState.timer = setTimeout(stepType, 20);
+    } else {
+      textEl.innerHTML = prologueState.fullText.replace(/\n/g, "<br>");
+    }
+  }
+  stepType();
+}
+
+function openPrologue(fromMenu = false) {
+  prologueState.fromMenu = fromMenu;
+  closeOverlays();
+  const ov = document.getElementById("prologueOverlay");
+  ov.classList.remove("fading");
+  ov.classList.add("open");
+  typePrologueScene(0);
+  AudioEngine.playTrack("menu");
+}
+
+function advancePrologue() {
+  const textEl = document.getElementById("prologueText");
+  if (prologueState.charIdx < prologueState.fullText.length) {
+    clearTimeout(prologueState.timer);
+    prologueState.charIdx = prologueState.fullText.length;
+    textEl.innerHTML = prologueState.fullText.replace(/\n/g, "<br>");
+    return;
+  }
+  if (prologueState.sceneIdx + 1 < PROLOGUE_SCENES.length) {
+    AudioEngine.sfx(580, 0.07, "sine", 0.035);
+    typePrologueScene(prologueState.sceneIdx + 1);
+  }
+}
+
+function skipPrologue() {
+  clearTimeout(prologueState.timer);
+  if (prologueState.fromMenu) {
+    closeOverlays();
+    document.getElementById("menuOverlay").classList.add("open");
+    return;
+  }
+  typePrologueScene(PROLOGUE_SCENES.length - 1);
+  const textEl = document.getElementById("prologueText");
+  textEl.innerHTML = prologueState.fullText.replace(/\n/g, "<br>");
+}
+
+function finishPrologueToGame() {
+  clearTimeout(prologueState.timer);
+  const ov = document.getElementById("prologueOverlay");
+  ov.classList.add("fading");
+  AudioEngine.sfx(740, 0.14, "triangle", 0.05);
+  setTimeout(() => {
+    ov.classList.remove("open", "fading");
+    if (prologueState.fromMenu) {
+      document.getElementById("menuOverlay").classList.add("open");
+    } else {
+      startGame(0);
+    }
+  }, 420);
+}
+
+function openArchive() {
+  const unlockedCount = Math.min(ARCHIVE_MEMORIES.length, 1 + state.completedLevels.size + (state.shards > 0 ? 1 : 0));
+  const list = document.getElementById("archiveList");
+  list.innerHTML = ARCHIVE_MEMORIES.map((m, i) => {
+    const unlocked = i < unlockedCount || state.completedLevels.size >= LEVELS.length;
+    const status = unlocked ? "✦ Восстановлено" : "◌ Откроется по мере прохождения уровней";
+    return `<div class="archive-item ${unlocked ? "" : "locked"}">
+      <h4>${m.title} <span style="float:right;font-size:11px;color:var(--blue)">${status}</span></h4>
+      <p>${unlocked ? m.desc : "Продолжайте путь и собирайте фрагменты государственности, чтобы разблокировать запись."}</p>
+    </div>`;
+  }).join("");
+  document.getElementById("archiveOverlay").classList.add("open");
+}
+
+(function hookRestorationDraw() {
+  const origDraw = draw;
+  draw = function() {
+    origDraw();
+    const restored = state.completedLevels.size;
+    if (restored > 0 && state.mode !== "menu") {
+      ctx.save();
+      const alpha = Math.min(0.16, restored * 0.04);
+      const rg = ctx.createRadialGradient(W * 0.5, H * 0.2, 40, W * 0.5, H * 0.5, W * 0.7);
+      rg.addColorStop(0, `rgba(224, 184, 75, ${alpha})`);
+      rg.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+  };
+})();
+
+// === v5: 2.5D GRAPHICS, CUTSCENES, ARTIFACTS, ACHIEVEMENTS & JOURNAL ===
+const CHAPTER_CUTSCENES = [
+  {
+    chapter: "ГЛАВА I • ПОСЛЕ СЕВЕРНОГО ЛЕСА",
+    title: "Эхо древних рубежей и суверенитета",
+    artifact: "✦ Артефакт I: Грамота Преемственности",
+    nextHint: "Намёк: впереди Звёздный купол — созвездия ценностей и испытание доверия.",
+    dialogues: [
+      { speaker: "Хранитель", text: "Туман над лесом рассеялся. Но я вижу не просто карты — я вижу людей, которые берегли эту землю." },
+      { speaker: "Проводник", text: "Верно. Государственный суверенитет и территориальная целостность начинаются с памяти о тех, кто строил её до нас." },
+      { speaker: "Проводник", text: "Однако впереди узел, где проверяют не границы, а внутренний компас общества." }
+    ],
+    choices: [
+      { label: "«Укрепить связь поколений в Архиве»", reply: "Сюжетный сдвиг: в лесах зажглись сигнальные маяки памяти." },
+      { label: "«Сверить исторический путь с многонациональным единством»", reply: "Сюжетный сдвиг: голограммы народов России обрели чёткий контур." }
+    ]
+  },
+  {
+    chapter: "ГЛАВА II • ПОСЛЕ ЗВЁЗДНОГО КУПОЛА",
+    title: "Свет ценностей и гражданской солидарности",
+    artifact: "✦ Артефакт II: Призма Солидарности",
+    nextHint: "Намёк: Неоновый полис ждёт — там предстоит проверить баланс прав, обязанностей и власти.",
+    dialogues: [
+      { speaker: "Хранитель", text: "Купол зазвучал. Семья, культура, взаимоуважение — без этого даже самый сильный закон остаётся бумагой." },
+      { speaker: "Проводник", text: "Традиционные духовно-нравственные ценности задают меру человечности. Но в мегаполисе их проверяют институты." }
+    ],
+    choices: [
+      { label: "«Связать ценности с гражданским долгом»", reply: "Сюжетный сдвиг: над куполом проявилась сеть правовых связей." },
+      { label: "«Запомнить: патриотизм — это действие»", reply: "Сюжетный сдвиг: кристалл доверия усилен." }
+    ]
+  },
+  {
+    chapter: "ГЛАВА III • ПОСЛЕ НЕОНОВОГО ПОЛИСА",
+    title: "Архитектура закона и ответственности",
+    artifact: "✦ Артефакт III: Скрижаль Конституции",
+    nextHint: "Намёк: Закатные шпили хранят вызов будущего — технологический суверенитет и образ завтрашнего дня.",
+    dialogues: [
+      { speaker: "Хранитель", text: "Разделение властей, федерализм, права и свободы — город словно заново собрал свой скелет." },
+      { speaker: "Проводник", text: "Конституция даёт опору, но живой порядок держится на ответственности каждого гражданина." }
+    ],
+    choices: [
+      { label: "«Подтвердить верность праву и диалогу»", reply: "Сюжетный сдвиг: проспекты полиса синхронизировались с архивом." },
+      { label: "«Перенести кодекс в Закатные шпили»", reply: "Сюжетный сдвиг: открыт доступ к финальному рубежу." }
+    ]
+  },
+  {
+    chapter: "ФИНАЛ • СИНТЕЗ ГОСУДАРСТВЕННОСТИ",
+    title: "Хроники восстановлены",
+    artifact: "✦ Артефакт IV: Корона Единого Горизонта",
+    nextHint: "Все четыре мира объединены: история, культура, общество, закон и будущее работают как единая система.",
+    dialogues: [
+      { speaker: "Проводник", text: "Четыре артефакта соединились. Синий Полис больше не фрагментирован — в нём звучит живая преемственность." },
+      { speaker: "Хранитель", text: "Государственность — это непрерывный диалог прошлого, настоящего и ответственности каждого из нас." }
+    ],
+    choices: [
+      { label: "«Запечатлеть итоги в Табеле Хранителя»", reply: "Финальная хроника сохранена." }
+    ]
+  }
+];
+
+const v5State = {
+  artifacts: new Set(),
+  achievements: new Set(),
+  journal: ["Пролог активирован: Хроно-Проводник вышел на связь."],
+  archiveTab: "mem",
+  cutIdx: 0,
+  dlgIdx: 0,
+  cutIsFinal: false,
+  particles: Array.from({ length: 42 }, () => ({
+    x: Math.random() * 2600, y: Math.random() * 540,
+    r: 1.2 + Math.random() * 2.6, spd: 0.25 + Math.random() * 0.7, phase: Math.random() * 6.28
+  })),
+  bursts: []
+};
+
+function pushJournal(entry) {
+  v5State.journal.unshift(entry);
+  if (v5State.journal.length > 24) v5State.journal.pop();
+}
+
+function unlockAchievement(id, label) {
+  if (v5State.achievements.has(id)) return;
+  v5State.achievements.add(id);
+  pushJournal(`🏆 Достижение: ${label}`);
+  const el = document.getElementById("achToast");
+  if (!el) return;
+  el.innerHTML = `<div style="font-size:11px;color:var(--accent);font-weight:800">ДОСТИЖЕНИЕ ОТКРЫТО</div><div style="margin-top:2px">${label}</div>`;
+  el.classList.add("show");
+  AudioEngine.sfx(980, 0.16, "triangle", 0.05);
+  clearTimeout(unlockAchievement._t);
+  unlockAchievement._t = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+function spawnBurst(x, y, color = "#f0cc62") {
+  for (let i = 0; i < 16; i++) {
+    const ang = (Math.PI * 2 * i) / 16;
+    v5State.bursts.push({ x, y, vx: Math.cos(ang) * (2 + Math.random() * 2.5), vy: Math.sin(ang) * (2 + Math.random() * 2.5) - 1.2, life: 28, color });
+  }
+}
+
+function openPostLevelCutscene(levelIdx, isFinal = false) {
+  v5State.cutIdx = Math.min(levelIdx, CHAPTER_CUTSCENES.length - 1);
+  v5State.dlgIdx = 0;
+  v5State.cutIsFinal = isFinal;
+  const ch = CHAPTER_CUTSCENES[v5State.cutIdx];
+  v5State.artifacts.add(ch.artifact);
+  pushJournal(`✦ Получен ${ch.artifact} (${ch.title})`);
+  unlockAchievement(`lvl_${levelIdx}`, `Глава ${levelIdx + 1}: ${ch.title}`);
+
+  state.mode = "cutscene";
+  document.getElementById("cutsceneChapter").textContent = ch.chapter;
+  document.getElementById("cutsceneTitle").textContent = ch.title;
+  document.getElementById("cutsceneArtifact").textContent = ch.artifact;
+  document.getElementById("cutsceneHintNext").textContent = ch.nextHint;
+
+  const choicesEl = document.getElementById("cutsceneChoices");
+  choicesEl.innerHTML = "";
+  ch.choices.forEach((c, i) => {
+    const b = document.createElement("button");
+    b.className = "choice-btn";
+    b.textContent = c.label;
+    b.onclick = () => {
+      [...choicesEl.querySelectorAll(".choice-btn")].forEach((el, k) => el.classList.toggle("picked", k === i));
+      document.getElementById("cutsceneHintNext").textContent = c.reply;
+      state.score += 25;
+      updateHUD();
+      AudioEngine.sfx(720 + i * 80, 0.09, "triangle", 0.04);
+    };
+    choicesEl.appendChild(b);
+  });
+
+  renderCutsceneDialogue();
+  document.getElementById("cutsceneOverlay").classList.add("open");
+}
+
+function renderCutsceneDialogue() {
+  const ch = CHAPTER_CUTSCENES[v5State.cutIdx];
+  const d = ch.dialogues[v5State.dlgIdx] || ch.dialogues[0];
+  document.getElementById("cutsceneDialogue").innerHTML = `<b style="color:var(--accent)">${d.speaker}:</b> ${d.text}`;
+  const hasMore = v5State.dlgIdx + 1 < ch.dialogues.length;
+  document.getElementById("btnCutNext").style.display = hasMore ? "inline-block" : "none";
+}
+
+function advanceCutscene() {
+  const ch = CHAPTER_CUTSCENES[v5State.cutIdx];
+  if (v5State.dlgIdx + 1 < ch.dialogues.length) {
+    v5State.dlgIdx++;
+    renderCutsceneDialogue();
+    AudioEngine.sfx(610, 0.06);
+  }
+}
+
+function continueAfterCutscene() {
+  document.getElementById("cutsceneOverlay").classList.remove("open");
+  if (v5State.cutIsFinal) {
+    endGame(true);
+    return;
+  }
+  state.mode = "play";
+  if (v5State.cutIdx + 1 < LEVELS.length) loadLevel(v5State.cutIdx + 1);
+  else endGame(true);
+}
+
+function switchArchiveTab(tab) {
+  v5State.archiveTab = tab;
+  document.getElementById("tabMem").classList.toggle("active", tab === "mem");
+  document.getElementById("tabArt").classList.toggle("active", tab === "art");
+  document.getElementById("tabLog").classList.toggle("active", tab === "log");
+  renderArchiveContent();
+}
+
+function renderArchiveContent() {
+  const pct = Math.round((state.completedLevels.size / LEVELS.length) * 100);
+  document.getElementById("archiveProgressText").textContent = `Сюжетный прогресс: ${pct}% • Артефактов: ${v5State.artifacts.size}/4`;
+  document.getElementById("archiveProgressBar").style.width = `${pct}%`;
+
+  const list = document.getElementById("archiveList");
+  if (v5State.archiveTab === "mem") {
+    const unlockedCount = Math.min(ARCHIVE_MEMORIES.length, 1 + state.completedLevels.size + (state.shards > 0 ? 1 : 0));
+    list.innerHTML = ARCHIVE_MEMORIES.map((m, i) => {
+      const unlocked = i < unlockedCount || state.completedLevels.size >= LEVELS.length;
+      return `<div class="archive-item ${unlocked ? "" : "locked"}">
+        <h4>${m.title} <span style="float:right;font-size:11px;color:var(--blue)">${unlocked ? "✦ Восстановлено" : "◌ Заблокировано"}</span></h4>
+        <p>${unlocked ? m.desc : "Пройдите уровни и соберите фрагменты государственности."}</p>
+      </div>`;
+    }).join("");
+  } else if (v5State.archiveTab === "art") {
+    list.innerHTML = CHAPTER_CUTSCENES.map((c) => {
+      const got = v5State.artifacts.has(c.artifact);
+      return `<div class="archive-item ${got ? "" : "locked"}">
+        <h4>${c.artifact} <span style="float:right;font-size:11px;color:var(--accent)">${got ? "Найдено" : "Не найдено"}</span></h4>
+        <p>${got ? `${c.chapter} — ${c.nextHint}` : "Завершите соответствующий уровень, чтобы получить артефакт."}</p>
+      </div>`;
+    }).join("");
+  } else {
+    list.innerHTML = v5State.journal.map(entry => `<div class="archive-item"><p style="color:#fff">${entry}</p></div>`).join("");
+  }
+}
+
+openArchive = function() {
+  renderArchiveContent();
+  document.getElementById("archiveOverlay").classList.add("open");
+};
+
+openLevels = function() {
+  const pct = Math.round((state.completedLevels.size / LEVELS.length) * 100);
+  document.getElementById("mapProgressText").textContent = `Восстановлено миров: ${state.completedLevels.size} / ${LEVELS.length} (${pct}%)`;
+  document.getElementById("mapProgressBar").style.width = `${pct}%`;
+  const wrap = document.getElementById("levelsList");
+  wrap.innerHTML = LEVELS.map((L, i) => {
+    const done = state.completedLevels.has(i);
+    return `<button class="map-node ${done ? "done" : ""}" onclick="jumpToLevel(${i})">
+      <div class="n-tag">${done ? "✓ Восстановлен" : `Мир ${i + 1}`}</div>
+      <div class="n-title">${L.title.replace(/^Уровень \d+:\s*/, "")}</div>
+      <div class="n-sub">${L.subtitle}</div>
+    </button>`;
+  }).join("");
+  document.getElementById("levelsOverlay").classList.add("open");
+};
+
+(function hookV5Gameplay() {
+  const origUpdate = update;
+  update = function() {
+    const prevShards = state.shards;
+    origUpdate();
+    if (state.shards > prevShards) {
+      spawnBurst(player.x, player.y, "#f0cc62");
+      if (state.shards >= 3) unlockAchievement("collector", "Хранитель Фрагментов (3+ осколка)");
+    }
+  };
+
+  const origDrawBiome = drawBiomeBackground;
+  drawBiomeBackground = function(L) {
+    origDrawBiome(L);
+    ctx.save();
+    const rayGrad = ctx.createLinearGradient(0, 0, W * 0.7, H * 0.85);
+    rayGrad.addColorStop(0, "rgba(125, 211, 252, 0.08)");
+    rayGrad.addColorStop(0.5, "rgba(224, 184, 75, 0.03)");
+    rayGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = rayGrad;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.15, 0); ctx.lineTo(W * 0.55, 0); ctx.lineTo(W * 0.92, H); ctx.lineTo(W * 0.35, H);
+    ctx.closePath(); ctx.fill();
+
+    const fog = ctx.createLinearGradient(0, H * 0.55, 0, H);
+    fog.addColorStop(0, "rgba(10, 20, 44, 0)");
+    fog.addColorStop(1, "rgba(56, 189, 248, 0.09)");
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, H * 0.55, W, H * 0.45);
+    ctx.restore();
+  };
+
+  const origDraw = draw;
+  draw = function() {
+    origDraw();
+    ctx.save();
+    ctx.translate(-camX, H - 520 - 120);
+
+    const L = LEVELS[state.levelIdx];
+    state.plats.forEach((p, i) => {
+      if (i === 0) return;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+      ctx.fillRect(p.x + 6, p.y + 10, p.w, p.h);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+      ctx.fillRect(p.x, p.y + 4, p.w, 3);
+    });
+
+    v5State.particles.forEach(pt => {
+      const px = (pt.x + Math.sin(tick + pt.phase) * 18) % L.worldW;
+      const py = pt.y + Math.cos(tick * 0.8 + pt.phase) * 14;
+      ctx.fillStyle = "rgba(125, 211, 252, 0.36)";
+      ctx.beginPath(); ctx.arc(px, py, pt.r, 0, Math.PI * 2); ctx.fill();
+    });
+
+    for (let i = v5State.bursts.length - 1; i >= 0; i--) {
+      const b = v5State.bursts[i];
+      b.x += b.vx; b.y += b.vy; b.vy += 0.08; b.life--;
+      ctx.globalAlpha = Math.max(0, b.life / 28);
+      ctx.fillStyle = b.color;
+      ctx.beginPath(); ctx.arc(b.x, b.y, 3.5, 0, Math.PI * 2); ctx.fill();
+      if (b.life <= 0) v5State.bursts.splice(i, 1);
+    }
+    ctx.globalAlpha = 1;
+
+    const halo = ctx.createRadialGradient(player.x, player.y, 4, player.x, player.y, 44);
+    halo.addColorStop(0, "rgba(56, 189, 248, 0.25)");
+    halo.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(player.x, player.y, 44, 0, Math.PI * 2); ctx.fill();
+
+    ctx.restore();
+  };
+})();
+
+// === v6: PATTERNS, SECRET ALTARS, EXPRESS MODE, SMART CHEAT, EXPLANATIONS, SAVE, DUET, WEATHER, FX ===
+const SAVE_KEY = "org_v6_save";
+const CHEAT_SECTIONS = [
+  { id: "I", title: "Раздел I. Что такое Россия?", text: "Многообразие природы и народов, испытания и победы, герои страны, общероссийская гражданская идентичность." },
+  { id: "II", title: "Раздел II. Российское государство-цивилизация", text: "Устойчивая социокультурная общность, цивилизационный выбор, историческая преемственность и диалог культур." },
+  { id: "III", title: "Раздел III. Мировоззрение и ценности", text: "Системная модель (человек — семья — общество — государство — страна), солидарность, духовно-нравственные ценности." },
+  { id: "IV", title: "Раздел IV. Политическое устройство", text: "Конституция РФ, разделение властей, государственный суверенитет, федерализм, гражданское общество." },
+  { id: "V", title: "Раздел V. Вызовы будущего", text: "Человеческий капитал, технологический суверенитет, информационная безопасность, созидательный образ будущего." }
+];
+
+const EXPLAIN_MAP = {
+  "Раздел I": "Пояснение (Раздел I): системный подход объединяет пространство, историю, культуру и общероссийскую идентичность.",
+  "Раздел II": "Пояснение (Раздел II): государство-цивилизация опирается на собственную социокультурную общность и преемственность.",
+  "Раздел III": "Пояснение (Раздел III): духовно-нравственные ценности и солидарность укрепляют доверие между человеком, семьёй, обществом и государством.",
+  "Раздел IV": "Пояснение (Раздел IV): Конституция РФ закрепляет суверенитет, федерализм и разделение властей для баланса институтов.",
+  "Раздел V": "Пояснение (Раздел V): устойчивое будущее строится на человеческом капитале, технологическом суверенитете и защите от дезинформации.",
+  "Финал ОРГ": "Пояснение (Финал): связь корней и модернизации позволяет стране развиваться, сохраняя свою идентичность."
+};
+
+const EXPRESS_BANK = [
+  { sec: "I", q: "Что лежит в основе многомерного изучения России?", o: ["Единство природы, истории, культуры и людей", "Только экономические показатели", "Отказ от региональной специфики"], c: 0 },
+  { sec: "II", q: "Какая черта характеризует государство-цивилизацию?", o: ["Преемственность ценностей и диалог культур", "Копирование чужой модели", "Отрицание собственной истории"], c: 0 },
+  { sec: "III", q: "Какая цепочка верна в системной модели мировоззрения?", o: ["Человек — семья — общество — государство — страна", "Страна — рынок — сеть — случайность", "Только личность без общества"], c: 0 },
+  { sec: "IV", q: "Что обеспечивает баланс законодательной, исполнительной и судебной власти?", o: ["Принцип разделения властей", "Слияние всех ветвей", "Отмена Конституции"], c: 0 },
+  { sec: "V", q: "Что относят к ключевым вызовам XXI века?", o: ["Технологический суверенитет и информационная безопасность", "Закрытие библиотек", "Отказ от науки"], c: 0 }
+];
+
+const v6State = {
+  weakSections: new Set(),
+  duet: false,
+  duetTurn: 0,
+  duetScores: [0, 0],
+  trail: [],
+  rain: Array.from({ length: 55 }, () => ({ x: Math.random() * 1400, y: Math.random() * 800, s: 5 + Math.random() * 5 })),
+  secretVisited: new Set(),
+  expIdx: 0, expRight: 0, expSec: 60, expTimer: null
+};
+
+function triggerShake() {
+  document.body.classList.remove("shaking");
+  void document.body.offsetWidth;
+  document.body.classList.add("shaking");
+}
+
+function saveProgress() {
+  const payload = {
+    levelIdx: state.levelIdx,
+    score: state.score,
+    shards: state.shards,
+    scrolls: state.scrolls,
+    maxScrolls: state.maxScrolls,
+    teaUsed: state.teaUsed,
+    diff: currentDiff,
+    completedLevels: [...state.completedLevels],
+    artifacts: [...v5State.artifacts],
+    achievements: [...v5State.achievements],
+    journal: v5State.journal.slice(0, 20),
+    weakSections: [...v6State.weakSections]
+  };
+  localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+}
+
+function checkSavedGame() {
+  const raw = localStorage.getItem(SAVE_KEY);
+  const btn = document.getElementById("btnContinueSave");
+  if (raw && btn) btn.style.display = "inline-block";
+}
+
+function continueSavedGame() {
+  try {
+    const data = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}");
+    if (!data) return startGame(0);
+    closeOverlays();
+    state.score = data.score || 0;
+    state.shards = data.shards || 0;
+    state.completedLevels = new Set(data.completedLevels || []);
+    (data.artifacts || []).forEach(a => v5State.artifacts.add(a));
+    (data.achievements || []).forEach(a => v5State.achievements.add(a));
+    if (Array.isArray(data.journal)) v5State.journal = data.journal;
+    v6State.weakSections = new Set(data.weakSections || []);
+    if (data.diff && DIFFS[data.diff]) setDiff(data.diff);
+    state.mode = "play";
+    loadLevel(Math.min(LEVELS.length - 1, data.levelIdx || 0));
+    if (typeof data.maxScrolls === "number") state.maxScrolls = data.maxScrolls;
+    if (typeof data.scrolls === "number") state.scrolls = Math.max(1, Math.min(state.maxScrolls, data.scrolls));
+    if (typeof data.teaUsed === "boolean") state.teaUsed = data.teaUsed;
+    updateHUD();
+    document.getElementById("hud").style.display = "flex";
+    document.getElementById("bottomHint").style.display = "block";
+    toast("Сохранение загружено!");
+  } catch (e) { startGame(0); }
+}
+
+function toggleDuetMode() {
+  v6State.duet = !v6State.duet;
+  document.getElementById("btnDuetMenu").textContent = v6State.duet ? "👥 Дуэт: вкл" : "👥 Дуэт: выкл";
+  document.getElementById("duetPill").classList.toggle("on", v6State.duet);
+  updateDuetHUD();
+}
+function updateDuetHUD() {
+  const el = document.getElementById("duetTurn");
+  if (el) el.textContent = `Команда ${v6State.duetTurn + 1} (${Math.round(v6State.duetScores[v6State.duetTurn])})`;
+}
+
+function renderCheatSheet() {
+  const q = (document.getElementById("cheatSearch").value || "").toLowerCase();
+  const f = document.getElementById("cheatFilter").value;
+  const list = document.getElementById("cheatList");
+  const filtered = CHEAT_SECTIONS.filter(s => {
+    const isWeak = v6State.weakSections.has(`Раздел ${s.id}`);
+    if (f === "weak" && !isWeak) return false;
+    if (f !== "all" && f !== "weak" && s.id !== f) return false;
+    return !q || s.title.toLowerCase().includes(q) || s.text.toLowerCase().includes(q);
+  });
+  list.innerHTML = filtered.length ? filtered.map(s => {
+    const isWeak = v6State.weakSections.has(`Раздел ${s.id}`);
+    return `<div class="cheat-card ${isWeak ? "weak" : ""}">
+      ${isWeak ? '<span class="weak-tag">Слабое место</span>' : ""}
+      <b style="color:#fff">${s.title}</b>
+      <div style="font-size:13px;color:var(--muted);margin-top:4px">${s.text}</div>
+    </div>`;
+  }).join("") : '<p style="font-size:13px">По вашему запросу ничего не найдено.</p>';
+}
+openCheat = function() {
+  renderCheatSheet();
+  document.getElementById("cheatOverlay").classList.add("open");
+};
+
+function exportReport() {
+  const name = (document.getElementById("playerName").value || "Игрок").trim();
+  const lines = [
+    `# Отчёт по игре «ОРГ: Путь Хранителя»`,
+    `- Игрок / команда: ${name}`,
+    `- Пройдено уровней: ${state.completedLevels.size} / ${LEVELS.length}`,
+    `- Фрагменты: ${state.shards}`,
+    `- Очки: ${Math.round(state.score)}`,
+    `- Артефакты: ${[...v5State.artifacts].join(", ") || "пока нет"}`,
+    `- Слабые разделы: ${[...v6State.weakSections].join(", ") || "нет"}`,
+    ``,
+    `## Журнал событий`,
+    ...v5State.journal.map(j => `- ${j}`)
+  ];
+  const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "org_report.md";
+  a.click();
+  toast("Отчёт org_report.md скачан");
+}
+
+function openExpress() {
+  closeOverlays();
+  v6State.expIdx = 0; v6State.expRight = 0; v6State.expSec = 60;
+  document.getElementById("expressOverlay").classList.add("open");
+  renderExpressQ();
+  clearInterval(v6State.expTimer);
+  v6State.expTimer = setInterval(() => {
+    v6State.expSec--;
+    document.getElementById("expTimer").textContent = `${v6State.expSec} с`;
+    if (v6State.expSec <= 0) finishExpress();
+  }, 1000);
+}
+function closeExpress() { clearInterval(v6State.expTimer); closeOverlays(); }
+function renderExpressQ() {
+  const item = shuffleQuestionOptions(EXPRESS_BANK[v6State.expIdx]);
+  document.getElementById("expMeta").textContent = `Вопрос ${v6State.expIdx + 1}/${EXPRESS_BANK.length} • Раздел ${item.sec}`;
+  document.getElementById("expQ").textContent = item.q;
+  const ex = document.getElementById("expExplain");
+  ex.classList.remove("show"); ex.textContent = "";
+  document.getElementById("btnExpNext").style.display = "none";
+  const opts = document.getElementById("expOpts");
+  opts.innerHTML = "";
+  item.o.forEach((txt, i) => {
+    const b = document.createElement("button");
+    b.className = "opt-btn";
+    b.textContent = txt;
+    b.onclick = () => {
+      [...opts.querySelectorAll(".opt-btn")].forEach(x => x.disabled = true);
+      if (i === item.c) { b.classList.add("correct"); v6State.expRight++; AudioEngine.sfx(860, 0.1); }
+      else { b.classList.add("wrong"); v6State.weakSections.add(`Раздел ${item.sec}`); AudioEngine.sfx(220, 0.16, "sawtooth"); }
+      ex.textContent = EXPLAIN_MAP[`Раздел ${item.sec}`] || "";
+      ex.classList.add("show");
+      document.getElementById("btnExpNext").style.display = "inline-block";
+    };
+    opts.appendChild(b);
+  });
+}
+function nextExpressQ() {
+  v6State.expIdx++;
+  if (v6State.expIdx >= EXPRESS_BANK.length) finishExpress();
+  else renderExpressQ();
+}
+function finishExpress() {
+  clearInterval(v6State.expTimer);
+  document.getElementById("expQ").textContent = `Итог экспресс-зачёта: ${v6State.expRight} / ${EXPRESS_BANK.length}`;
+  document.getElementById("expOpts").innerHTML = "";
+  document.getElementById("btnExpNext").style.display = "none";
+  state.score += v6State.expRight * 40;
+  saveProgress();
+}
+
+(function hookV6Battle() {
+  const origAnswer = answerBattle;
+  answerBattle = function(idx, btn) {
+    const e = state.activeEnemy;
+    const exEl = document.getElementById("bExplain");
+    if (exEl && e) {
+      exEl.textContent = EXPLAIN_MAP[e.section] || "";
+      exEl.classList.add("show");
+    }
+    if (e && idx !== e.c) {
+      v6State.weakSections.add(e.section);
+      triggerShake();
+    } else if (e && v6State.duet) {
+      v6State.duetScores[v6State.duetTurn] += (e.reward || 150) * DIFFS[currentDiff].scoreMult;
+      v6State.duetTurn = 1 - v6State.duetTurn;
+      updateDuetHUD();
+    }
+    origAnswer(idx, btn);
+    saveProgress();
+  };
+
+  const origDodge = startDodgePhase;
+  startDodgePhase = function() {
+    origDodge();
+    AudioEngine.sfx(180 + state.levelIdx * 40, 0.14, "sawtooth", 0.04);
+  };
+})();
+
+(function hookV6World() {
+  const origUpdate = update;
+  update = function() {
+    const prevDash = state.dashCd;
+    origUpdate();
+    if (state.mode !== "play") return;
+    if (state.dashCd > prevDash || Math.abs(player.vx) > 8) {
+      v6State.trail.push({ x: player.x, y: player.y, life: 14 });
+    }
+    for (let i = v6State.trail.length - 1; i >= 0; i--) {
+      v6State.trail[i].life--;
+      if (v6State.trail[i].life <= 0) v6State.trail.splice(i, 1);
+    }
+    const secKey = `sec_${state.levelIdx}`;
+    if (!v6State.secretVisited.has(secKey) && player.x < 75 && player.y < 430) {
+      v6State.secretVisited.add(secKey);
+      state.score += 120;
+      state.shards++;
+      pushJournal(`🔍 Найден скрытый архив на уровне ${state.levelIdx + 1} (+120 очков)`);
+      unlockAchievement("secret", "Искатель тайн");
+      spawnBurst(player.x, player.y, "#22d3ee");
+      toast("Секретный фрагмент найден! +120");
+      updateHUD();
+      saveProgress();
+    }
+  };
+
+  const origDraw = draw;
+  draw = function() {
+    origDraw();
+    const L = LEVELS[state.levelIdx];
+
+    if (L.biome === "city" || L.biome === "sunset") {
+      ctx.save();
+      ctx.strokeStyle = L.biome === "city" ? "rgba(56,189,248,0.22)" : "rgba(251,146,60,0.22)";
+      ctx.lineWidth = 1.2;
+      v6State.rain.forEach(r => {
+        r.y = (r.y + r.s) % H;
+        r.x = (r.x - (L.biome === "city" ? 1.5 : 0.4) + W) % W;
+        ctx.beginPath(); ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + (L.biome === "city" ? 4 : 1), r.y + 12); ctx.stroke();
+      });
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(-camX, H - 520 - 120);
+    v6State.trail.forEach(t => {
+      ctx.globalAlpha = t.life / 14 * 0.45;
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath(); ctx.roundRect(t.x - 12, t.y - 18, 24, 36, 8); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  };
+})();
+
+checkSavedGame();
+
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.classList && (e.target.classList.contains("overlay") || e.target.classList.contains("cutscene-overlay"))) {
+    if (e.target.id === "battleOverlay") return;
+    const wasCharInfo = e.target.id === "charInfoOverlay";
+    e.target.classList.remove("open", "fading");
+    if (wasCharInfo && state.mode === "menu") {
+      document.getElementById("menuOverlay").classList.add("open");
+    }
+    if (state.mode === "cutscene" || state.mode === "pause") state.mode = "play";
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    const b = document.getElementById("battleOverlay");
+    if (b && b.classList.contains("open")) return;
+    const anyModal = [...document.querySelectorAll(".overlay.open")].length > 0;
+    const cs = document.getElementById("cutsceneOverlay");
+    const csOpen = cs && cs.classList.contains("open");
+    closeOverlays(anyModal && csOpen);
+  }
+});
+
+loadLevel(0);
+typePrologueScene(0);
+loop();
+window.addEventListener("pointerdown", () => AudioEngine.playTrack(state.mode === "menu" ? "menu" : LEVELS[state.levelIdx].track), { once: true });
+</script>
+</body>
+</html>
